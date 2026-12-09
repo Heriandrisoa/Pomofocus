@@ -86,3 +86,15 @@ test('MCP drives the Pomodoro timer', async () => {
   assert.match((await call('pomodoro_status')).text, /pomodoro — paused/);
   await app.close();
 });
+
+test('MCP only answers this computer', async () => {
+  const { app } = await buildApp({ dbFile: ':memory:', now: () => START });
+  const res = await app.inject({
+    method: 'POST', url: '/mcp', remoteAddress: '192.168.1.20',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    payload: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+  });
+  assert.equal(res.statusCode, 403);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/health', remoteAddress: '192.168.1.20' })).statusCode, 200);
+  await app.close();
+});
