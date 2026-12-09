@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         S.Updated += Refresh;
         S.PropertyChanged += (_, _) => Refresh();
         BuildStageTabs();
+        SourceInitialized += (_, _) => { _titleColor = null; TintTitle(); };
         Refresh();
         PreviewKeyDown += OnKey;
         Closing += OnClosing;
@@ -43,8 +44,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private Color? _titleColor;
+
+    /// <summary>The native title bar takes the stage color instead of staying white.</summary>
+    private void TintTitle()
+    {
+        if (_titleColor == S.StageColor) return;
+        _titleColor = S.StageColor;
+        Native.TintTitleBar(this, S.StageColor);
+    }
+
     private void Refresh()
     {
+        TintTitle();
         ProgressFill.Width = Math.Max(0, ((FrameworkElement)ProgressFill.Parent).ActualWidth * S.Progress);
         foreach (Button b in StageTabs.Children)
         {
