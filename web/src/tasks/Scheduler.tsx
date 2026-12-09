@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { daysInMonth, formatDays, fromDays, parseIsoDate, toDays, weekday } from '../../../shared/dates';
 import type { Due, TaskInput } from './api';
 import { useTasks } from './store';
+import { Select, TimeCombo, useListNav } from './controls';
 import { previewDue, addDaysIso, weekdayOf } from './parse';
 import { dueLabel, formatDuration, formatTime, MONTH_LONG, WEEKDAY_SHORT } from './format';
 import {
-  IconArrowRight, IconBan, IconCalendar, IconChevron, IconChevronDown, IconClock, IconRepeat, IconSofa, IconSun, IconToday,
+  IconArrowRight, IconBan, IconCalendar, IconChevron, IconClock, IconRepeat, IconSofa, IconSun, IconToday,
 } from './icons';
 
 export interface DuePick {
@@ -85,6 +86,10 @@ export function Scheduler({ due, durationMinutes, onPick, onClose }: Props) {
     { icon: <IconBan size={20} />, label: 'No date', hint: '', date: null, tone: 'none' },
   ];
 
+  // Arrow keys from the date field walk the quick picks.
+  const [walking, setWalking] = useState(false);
+  const nav = useListNav(picks.length, (i) => pickDate(picks[i].date));
+
   // Repeat suggestions based on the current (or today's) date.
   const base = due?.date ?? today;
   const bd = fromDays(parseIsoDate(base));
@@ -117,8 +122,13 @@ export function Scheduler({ due, durationMinutes, onPick, onClose }: Props) {
           autoFocus
           placeholder="Type a date"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setWalking(false); }}
           onKeyDown={(e) => {
+            if (!text.trim() && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (walking && e.key === 'Enter'))) {
+              if (!walking && e.key !== 'Enter') { e.preventDefault(); setWalking(true); nav.setActive(e.key === 'ArrowUp' ? picks.length - 1 : 0); return; }
+              nav.onKeyDown(e);
+              return;
+            }
             if (e.key === 'Enter' && typed !== undefined) {
               e.preventDefault();
               if (typed === null) pickDate(null);
@@ -140,8 +150,9 @@ export function Scheduler({ due, durationMinutes, onPick, onClose }: Props) {
       </div>
 
       <div className="scheduler-picks">
-        {picks.map((p) => (
-          <button key={p.label} type="button" className={`pick tone-${p.tone}`} onClick={() => pickDate(p.date)}>
+        {picks.map((p, i) => (
+          <button key={p.label} type="button" tabIndex={-1} className={`pick tone-${p.tone} ${walking && nav.active === i ? 'active' : ''}`}
+            onClick={() => pickDate(p.date)} onMouseMove={() => walking && nav.setActive(i)}>
             <span className="pick-icon">{p.icon}</span>
             <span className="pick-label">{p.label}</span>
             <span className="pick-hint">{p.hint}</span>
@@ -163,15 +174,13 @@ export function Scheduler({ due, durationMinutes, onPick, onClose }: Props) {
 
       {panel === 'time' && (
         <div className="scheduler-panel">
-          <label>Time <input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-          <label>Duration
-            <select value={duration ?? ''} onChange={(e) => setDuration(e.target.value ? Number(e.target.value) : null)} disabled={!time}>
-              <option value="">No duration</option>
-              {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{formatDuration(m)}</option>)}
-            </select>
-          </label>
+          <div className="panel-row"><span className="panel-label">Time</span><TimeCombo value={time} onChange={setTime} /></div>
+          <div className="panel-row"><span className="panel-label">Duration</span>
+            <Select value={duration} onChange={setDuration} disabled={!time} ariaLabel="Duration"
+              options={[{ value: null as number | null, label: 'No duration' }, ...[15, 30, 45, 60, 90, 120, 180, 240].map((m) => ({ value: m as number | null, label: formatDuration(m) }))]} />
+          </div>
           <div className="panel-actions">
-            <button type="button" className="btn" onClick={() => { setTime(''); setDuration(null); }}>Clear</button>
+            <button type="button" className="btn ghost" disabled={!time && !duration} onClick={() => { setTime(''); setDuration(null); }}>Clear</button>
             <button type="button" className="btn primary" onClick={applyTime}>Save</button>
           </div>
         </div>
@@ -220,9 +229,12 @@ function MonthGrid({ month, setMonth, selected, today, busy, onPick }: {
         <span className="month-title">{MONTH_LONG[month.m - 1]} {month.y}</span>
         <span className="month-nav">
           <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => shift(-1)} disabled={month.y === ty && month.m === tm}>
-            <IconChevronDown size={18} style={{ transform: 'rotate(90deg)' }} />
+            <IconChevron size={18} style={{ transform: 'rotate(180deg)' }} />
           </button>
-          <button type="button" className="icon-btn dot-btn" aria-label="This month" onClick={() => setMonth({ y: ty, m: tm })}>●</button>
+          <button type="button" className="icon-btn" title="Back to this month" aria-label="This month" disabled={month.y === ty && month.m === tm}
+            onClick={() => setMonth({ y: ty, m: tm })}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+          </button>
           <button type="button" className="icon-btn" aria-label="Next month" onClick={() => shift(1)}><IconChevron size={18} /></button>
         </span>
       </div>

@@ -10,7 +10,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Task } from './api';
-import { useTasks } from './store';
+import { rowKey, useTasks } from './store';
 import { Editor, type EditorDefaults } from './Editor';
 import { Popover, MenuItem } from './Popover';
 import { Scheduler } from './Scheduler';
@@ -39,7 +39,7 @@ export interface Group {
   headerExtra?: ReactNode;
   collapsed?: boolean;
   onToggle?: () => void;
-  tone?: 'overdue';
+  tone?: 'overdue' | 'day';
   /** No "+ Add task" (e.g. Overdue). */
   noAdd?: boolean;
 }
@@ -65,6 +65,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
   const editingId = useTasks((s) => s.editingId);
   const addRequest = useTasks((s) => s.addRequest);
   const focusedId = useTasks((s) => s.focusedId);
+  const kbFocus = useTasks((s) => s.kbFocus);
   const setFocused = useTasks((s) => s.setFocused);
   const setEditing = useTasks((s) => s.setEditing);
   const reorderTasks = useTasks((s) => s.reorderTasks);
@@ -136,6 +137,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
   })();
 
   function onDragStart(e: DragStartEvent) {
+    document.body.classList.add('is-moving');
     setActiveId(String(e.active.id));
     setOverId(String(e.active.id));
     setOffsetX(0);
@@ -146,6 +148,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
     setOverId(e.over ? String(e.over.id) : null);
   }
   function onDragEnd(e: DragEndEvent) {
+    document.body.classList.remove('is-moving');
     const id = String(e.active.id);
     const over = e.over ? String(e.over.id) : null;
     const depth = projectedDepth;
@@ -200,7 +203,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
   return (
     <div className="task-list">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragMove={onDragMove}
-        onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+        onDragEnd={onDragEnd} onDragCancel={() => { document.body.classList.remove('is-moving'); setActiveId(null); }}>
         <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
           <AnimatePresence initial={false}>
             {dragItems.map((it, i) => {
@@ -213,7 +216,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
                       <InlineAdd key={`add-top:${it.group.key}`} defaults={{ ...it.group.defaults, top: true }} onClose={() => setAdding(null)} />
                     )}
                     {nextIsHeader && !it.group.collapsed && !it.group.noAdd && adding?.group !== it.group.key && (
-                      <AddTaskButton key={`btn:${it.group.key}`} onClick={() => setAdding({ group: it.group.key })} />
+                      <AddTaskButton key={`btn:${it.group.key}`} group={it.group} onClick={() => setAdding({ group: it.group.key })} />
                     )}
                     {nextIsHeader && adding?.group === it.group.key && !adding.top && (
                       <InlineAdd key={`add:${it.group.key}`} defaults={it.group.defaults} onClose={() => setAdding(null)} />
@@ -221,9 +224,10 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
                   </Fragment>
                 );
               }
+              const key = `t:${rowKey(it.task.id)}`;
               const lastOfGroup = nextIsHeader || (dragItems[i + 1].kind === 'task' && (dragItems[i + 1] as { group: Group }).group !== it.group);
               return (
-                <Fragment key={it.id}>
+                <Fragment key={key}>
                   <motion.div
                     className="row-wrap"
                     initial={{ opacity: 0, height: 0 }}
@@ -241,6 +245,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
                         depth={it.id === activeId ? projectedDepth : it.depth}
                         showProject={showProject}
                         focused={focusedId === it.task.id}
+                        kbFocused={kbFocus && focusedId === it.task.id}
                         dragging={it.id === activeId}
                         onFocus={() => setFocused(it.task.id)}
                         onAddSubtask={() => setAdding({ group: `sub:${it.task.id}` })}
@@ -262,7 +267,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
                     <InlineAdd defaults={it.group.defaults} onClose={() => setAdding(null)} />
                   )}
                   {lastOfGroup && !it.group.noAdd && adding?.group !== it.group.key && (
-                    <AddTaskButton onClick={() => setAdding({ group: it.group.key })} />
+                    <AddTaskButton group={it.group} onClick={() => setAdding({ group: it.group.key })} />
                   )}
                 </Fragment>
               );
@@ -271,7 +276,7 @@ export function TaskList({ groups, mode, showProject, orderField, emptyState, fo
           {!groups.some((g) => g.title !== undefined) && !hasTasks && (
             adding?.group === groups[0]?.key
               ? <InlineAdd defaults={groups[0].defaults} onClose={() => setAdding(null)} />
-              : groups[0] && !groups[0].noAdd && <AddTaskButton onClick={() => setAdding({ group: groups[0].key })} />
+              : groups[0] && !groups[0].noAdd && <AddTaskButton group={groups[0]} onClick={() => setAdding({ group: groups[0].key })} />
           )}
         </SortableContext>
         <DragOverlay dropAnimation={{ duration: 180, easing: 'ease-out' }}>
@@ -305,12 +310,12 @@ function GroupHeader({ item }: { item: Extract<Item, { kind: 'header' }> }) {
   );
 }
 
-function AddTaskButton({ onClick }: { onClick: () => void }) {
+function AddTaskButton({ onClick, group }: { onClick: () => void; group?: Group }) {
   return (
     <button type="button" className="add-task-btn" onClick={onClick}>
       <span className="plus"><IconPlus size={18} /></span>
       <span className="plus-filled"><IconPlusCircle size={18} /></span>
-      Add task
+      {group?.defaults.parentId ? 'Add sub-task' : 'Add task'}
     </button>
   );
 }
@@ -325,11 +330,12 @@ function InlineAdd({ defaults, onClose }: { defaults: EditorDefaults; onClose: (
 
 // ---------------------------------------------------------------- row
 
-function TaskRow({ item, depth, showProject, focused, dragging, onFocus, onAddSubtask, onAddBelow }: {
+function TaskRow({ item, depth, showProject, focused, kbFocused, dragging, onFocus, onAddSubtask, onAddBelow }: {
   item: Extract<Item, { kind: 'task' }>;
   depth: number;
   showProject?: boolean;
   focused: boolean;
+  kbFocused: boolean;
   dragging: boolean;
   onFocus: () => void;
   onAddSubtask: () => void;
@@ -343,8 +349,8 @@ function TaskRow({ item, depth, showProject, focused, dragging, onFocus, onAddSu
   const rowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (focused) rowRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [focused]);
+    if (kbFocused) rowRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [kbFocused]);
 
   const style = { transform: CSS.Translate.toString(transform), transition, marginLeft: depth * INDENT };
   const closeMenu = () => s.setRowMenu(null);
@@ -356,9 +362,11 @@ function TaskRow({ item, depth, showProject, focused, dragging, onFocus, onAddSu
       ref={(el) => { setNodeRef(el); rowRef.current = el; }}
       data-id={t.id}
       style={style}
-      className={`task-row ${focused ? 'focused' : ''} ${dragging ? 'is-dragging' : ''} ${menu ? 'menu-open' : ''}`}
-      onMouseEnter={onFocus}
+      className={`task-row ${kbFocused ? 'kb-focus' : ''} ${dragging ? 'is-dragging' : ''} ${menu ? 'menu-open' : ''} ${item.childCount ? 'has-children' : ''} ${t.collapsed ? 'is-collapsed' : ''}`}
+      onMouseMove={() => { if (!focused) onFocus(); }}
       onClick={(e) => {
+        // Clicks inside the row's popovers (portals) bubble here through React: not a row click.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         if ((e.target as HTMLElement).closest('button, a, .checkbox')) return;
         if (e.altKey) s.setEditing(t.id);
         else s.openTask(t.id);
@@ -366,15 +374,15 @@ function TaskRow({ item, depth, showProject, focused, dragging, onFocus, onAddSu
     >
       <button type="button" className="drag-handle" aria-label="Drag" {...attributes} {...listeners}><IconDrag size={18} /></button>
       {item.childCount > 0 && (
-        <button type="button" className={`icon-btn subtask-toggle ${t.collapsed ? 'closed' : ''}`} aria-label="Toggle sub-tasks"
+        <button type="button" className={`icon-btn small subtask-toggle ${t.collapsed ? 'closed' : ''}`} title={t.collapsed ? 'Show sub-tasks' : 'Hide sub-tasks'} aria-label="Toggle sub-tasks"
           onClick={() => s.updateTask(t.id, { collapsed: !t.collapsed }, { collapsed: !t.collapsed })}>
           <IconChevronDown size={16} />
         </button>
       )}
       <RowBody item={item} showProject={showProject} />
       <div className="row-actions">
-        <button type="button" className="icon-btn" title="Edit task" onClick={() => s.setEditing(t.id)}><IconEdit size={20} /></button>
-        <button type="button" className="icon-btn" title="Set due date" ref={(el) => { anchors.current.date = el; }} onClick={() => openMenu('date')}>
+        <button type="button" className="icon-btn" title="Edit (Ctrl E)" onClick={() => s.setEditing(t.id)}><IconEdit size={20} /></button>
+        <button type="button" className="icon-btn" title="Date (T)" ref={(el) => { anchors.current.date = el; }} onClick={() => openMenu('date')}>
           <IconCalendar size={20} />
         </button>
         <button type="button" className="icon-btn" title="More actions" ref={(el) => { anchors.current.more = el; }} onClick={() => openMenu('more')}>
@@ -445,7 +453,8 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
   const project = useTasks((s) => s.projects.find((p) => p.id === t.projectId));
   const section = useTasks((s) => s.sections.find((x) => x.id === t.sectionId));
   const labels = useTasks((s) => s.labels);
-  const hasMeta = t.due || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0;
+  const showWhere = showProject && project;
+  const hasMeta = t.due || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0 || showWhere;
   return (
     <>
       <Checkbox task={t} />
@@ -477,15 +486,15 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
                 <IconLabel size={13} /> {name}
               </span>
             ))}
+            {showWhere && (
+              <span className="row-project">
+                {projectLabel(project)}{section ? ` / ${section.name}` : ''}
+                {project.isInbox ? <IconInbox size={14} /> : <IconHash size={14} style={{ color: project.color }} />}
+              </span>
+            )}
           </div>
         ) : null}
       </div>
-      {showProject && project && (
-        <span className="row-project">
-          {projectLabel(project)}{section ? ` / ${section.name}` : ''}
-          {project.isInbox ? <IconInbox size={14} /> : <IconHash size={14} style={{ color: project.color }} />}
-        </span>
-      )}
     </>
   );
 }

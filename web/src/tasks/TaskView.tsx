@@ -7,6 +7,7 @@ import { api } from './api';
 import { Checkbox, TaskList, confirmDelete, type Group } from './TaskList';
 import { Popover, MenuItem } from './Popover';
 import { Scheduler } from './Scheduler';
+import { Stepper } from './controls';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
 import { renderBlocks, renderInline } from './markdown';
@@ -87,8 +88,8 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
             {editing === 'desc' ? (
               <InlineText value={task.description} placeholder="Description" onSave={(v) => { set({ description: v }, { description: v }); setEditing('none'); }} onCancel={() => setEditing('none')} />
             ) : (
-              <div className={`tv-desc ${task.description ? '' : 'empty'}`} onClick={() => setEditing('desc')}>
-                {task.description ? renderBlocks(task.description) : <span className="muted">≡ Description</span>}
+              <div className={`tv-desc ${task.description ? '' : 'is-empty'}`} onClick={() => setEditing('desc')}>
+                {task.description ? renderBlocks(task.description) : <span className="tv-desc-placeholder"><DescGlyph /> Description</span>}
               </div>
             )}
 
@@ -137,12 +138,10 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
             <Field label="Pomodoros">
               <div className="side-pomo">
                 <IconTomato size={16} />
-                <span>{task.pomodoros.done} /</span>
-                <input type="number" min={0} max={99} value={task.pomodoros.est} aria-label="Estimated pomodoros"
-                  onChange={(e) => {
-                    const v = Math.max(0, Math.min(99, Number(e.target.value) || 0));
-                    set({ pomodorosEst: v }, { pomodoros: { ...task.pomodoros, est: v } });
-                  }} />
+                <span className="side-pomo-done" title="Pomodoros done">{task.pomodoros.done} done</span>
+                <span className="spacer" />
+                <Stepper label="Estimated pomodoros" value={task.pomodoros.est}
+                  onChange={(v) => set({ pomodorosEst: v }, { pomodoros: { ...task.pomodoros, est: v } })} />
               </div>
             </Field>
           </aside>
@@ -194,6 +193,12 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
     </div>
   );
 }
+
+const DescGlyph = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (

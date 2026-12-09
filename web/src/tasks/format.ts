@@ -63,9 +63,7 @@ export function formatDuration(min: number): string {
 export function dayHeading(date: string, today: string): string {
   const d = parseIsoDate(date);
   const { m, d: day } = fromDays(d);
-  const base = `${day} ${MONTH[m - 1]} · ${WEEKDAY[weekday(d)]}`;
   const diff = d - parseIsoDate(today);
-  if (diff === 0) return `${base} · Today`;
-  if (diff === 1) return `${base} · Tomorrow`;
-  return base;
+  const rel = diff === 0 ? ' · Today' : diff === 1 ? ' · Tomorrow' : '';
+  return `${MONTH[m - 1]} ${day}${rel} · ${WEEKDAY[weekday(d)]}`;
 }

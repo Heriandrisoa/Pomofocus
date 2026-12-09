@@ -79,6 +79,12 @@ test('priorities', () => {
   assert.equal(q('a p2').priority, 3);
   assert.equal(q('a P3').priority, 2);
   assert.equal(q('a p4').priority, 1);
+  assert.equal(q('a !!1').priority, 4);
+  assert.equal(q('a !!3').priority, 2);
+  const r = q('Pay rent !!2 !30m');
+  assert.equal(r.content, 'Pay rent');
+  assert.deepEqual(r.reminders, [{ type: 'relative', minutesBefore: 30 }]);
+  assert.equal(q('wow!!1').priority, 1); // needs a space before
 });
 
 test('reminders', () => {

@@ -310,7 +310,7 @@ export function UpcomingView() {
   for (let i = 0; i < days; i++) {
     const date = addDaysIso(today, i);
     groups.push({
-      key: date, title: <span id={`day-${date}`}>{dayHeading(date, today)}</span>, date, count: false,
+      key: date, title: <span id={`day-${date}`}>{dayHeading(date, today)}</span>, date, count: false, tone: 'day',
       tasks: open.filter((t) => t.due!.date === date).sort(byDayOrder),
       defaults: { due: { date, time: null, string: date, isRecurring: false } },
     });
@@ -333,17 +333,20 @@ export function UpcomingView() {
           <div className="upcoming-controls">
             <span className="month-label">{MONTH_LONG[m - 1]} {y}</span>
             <span className="spacer" />
-            <button type="button" className="icon-btn" aria-label="Previous week" disabled={weekStart <= mondayOf(today)}
-              onClick={() => goTo(formatDays(ws - 7))}><IconChevron size={18} style={{ transform: 'rotate(180deg)' }} /></button>
-            <button type="button" className="icon-btn" aria-label="Next week" onClick={() => goTo(formatDays(ws + 7))}><IconChevron size={18} /></button>
-            <button type="button" className="btn small" onClick={() => goTo(today)}>Today</button>
+            <div className="segmented">
+              <button type="button" title="Previous week" aria-label="Previous week" disabled={weekStart <= mondayOf(today)}
+                onClick={() => goTo(formatDays(ws - 7))}><IconChevron size={16} style={{ transform: 'rotate(180deg)' }} /></button>
+              <button type="button" className="segmented-text" onClick={() => goTo(today)}>Today</button>
+              <button type="button" title="Next week" aria-label="Next week" onClick={() => goTo(formatDays(ws + 7))}><IconChevron size={16} /></button>
+            </div>
           </div>
           <div className="week-strip">
             {Array.from({ length: 7 }, (_, i) => {
               const d = formatDays(ws + i);
               const past = d < today;
               return (
-                <button key={d} type="button" disabled={past} className={`week-day ${d === today ? 'is-today' : ''}`} onClick={() => goTo(d)}>
+                <button key={d} type="button" disabled={past} className={`week-day ${d === today ? 'is-today' : ''}`} onClick={() => goTo(d)}
+                  title={busy.has(d) ? 'Has tasks' : undefined}>
                   <span className="wd">{WEEKDAY_SHORT[weekday(ws + i)]}</span>
                   <span className="dn">{fromDays(ws + i).d}</span>
                   {busy.has(d) && <span className="busy-dot" />}

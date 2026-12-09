@@ -116,3 +116,6 @@ export const IconBan = (p: P) => (
 export const IconTomato = (p: P) => (
   <Svg {...p}><path d="M12 8c4.4 0 7 2.6 7 5.6S16 19.5 12 19.5 5 16.6 5 13.6 7.6 8 12 8z" /><path d="M12 8V5.5M9 6.5l3 1.5 3-1.5M9.5 9l2.5-1 2.5 1" /></Svg>
 );
+export const IconSend = (p: P) => (
+  <Svg {...p}><path d="M12 18.5v-13M6.5 11L12 5.5l5.5 5.5" strokeWidth="1.8" /></Svg>
+);

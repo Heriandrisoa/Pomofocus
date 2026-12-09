@@ -1,4 +1,5 @@
 // Quick Add: reads a typed task line and pulls out its attributes, Todoist style.
+// Priorities: p1–p4 or !!1–!!4.
 // "Pay rent every 1st #Home /Bills @money p1 !1hb {dec 30} for 15m"
 // Tokens keep their position so the editor can highlight them while typing.
 
@@ -73,7 +74,8 @@ const durationRx = sticky(`for\\s+(?:(\\d+)\\s*(?:h|hrs?|hours?))?\\s*(?:(\\d+)\
 const rangeRx = sticky(`from\\s+`);
 const toRx = sticky(`\\s*(?:to|-)\\s*`);
 const reminderRelRx = sticky(`(?:(\\d+)h)?(?:(\\d+)m)?b?${E}`);
-const priorityRx = new RegExp(`${BOUNDARY}p([1-4])${E}`, 'giu');
+// p1–p4, or !!1–!!4
+const priorityRx = new RegExp(`${BOUNDARY}(?:p|!!)([1-4])${E}`, 'giu');
 
 function parseReminder(s: string, pos: number, o: QuickAddOptions): { end: number; reminder: Reminder } | null {
   const later = /^later(?![\p{L}\p{N}])/iu.exec(s.slice(pos));
@@ -131,6 +133,7 @@ export function parseQuickAdd(input: string, o: QuickAddOptions): QuickAddResult
       continue;
     }
     if (sig === '!') {
+      if (input[at + 1] === '!') continue; // "!!1" is a priority
       const r = parseReminder(input, at + 1, o);
       if (r) add({ kind: 'reminder', start: at, end: r.end, text: input.slice(at, r.end), reminder: r.reminder });
       continue;
