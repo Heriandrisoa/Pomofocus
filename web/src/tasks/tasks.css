@@ -350,7 +350,8 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 .name-input::selection { background: rgba(36, 111, 224, .28); color: transparent; }
 /* Recognised tokens: a pill drawn with a shadow, so the text never moves. */
 mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.tok-priority { background: color-mix(in srgb, var(--tok, var(--p4)) 22%, transparent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--tok, var(--p4)) 22%, transparent) !important; }
+.tok-priority { border-radius: 2px !important; background: color-mix(in srgb, var(--tok, var(--p4)) 32%, transparent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--tok, var(--p4)) 32%, transparent) !important; }
+.priority-ac { width: 220px; }
 .tok-date, .tok-recurrence { background: var(--mark-date); box-shadow: 0 0 0 2px var(--mark-date); }
 .tok-project, .tok-section, .tok-label, .tok-priority, .tok-reminder, .tok-deadline, .tok-duration {
   background: var(--mark-attr); box-shadow: 0 0 0 2px var(--mark-attr);

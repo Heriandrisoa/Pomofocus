@@ -67,7 +67,7 @@ export const IconComment = (p: P) => (
   <Svg {...p}><path d="M6.5 17.5l-2 2V7A2.5 2.5 0 0 1 7 4.5h10A2.5 2.5 0 0 1 19.5 7v8a2.5 2.5 0 0 1-2.5 2.5H6.5z" /></Svg>
 );
 export const IconFlag = ({ filled, ...p }: P & { filled?: boolean }) => (
-  <Svg {...p}><path d="M6 20V5.5m0 0c3-1.6 5 1.6 8 0s4-.4 4-.4v8.4s-1-1.2-4 .4-5-1.6-8 0" fill={filled ? 'currentColor' : 'none'} /></Svg>
+  <Svg {...p}><path d="M6 20.5V4.5" /><path d="M6 4.5h12.5v9H6z" fill={filled ? 'currentColor' : 'none'} /></Svg>
 );
 export const IconAlarm = (p: P) => (
   <Svg {...p}><circle cx="12" cy="13" r="6.5" /><path d="M12 9.5V13l2 2M5 5.5l2.5-2M19 5.5l-2.5-2" /></Svg>
