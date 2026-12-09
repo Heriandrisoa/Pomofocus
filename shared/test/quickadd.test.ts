@@ -97,6 +97,7 @@ test('reminders', () => {
   assert.deepEqual(rem('later'), { type: 'absolute', date: '2026-12-09', time: '16:30' });
   const r = rem('every sat 9am');
   assert.equal(r.type, 'recurring');
+  assert.equal(r.type === 'recurring' && r.string, 'every sat 9am');
   assert.equal(q('Task !every sat 9am').due, null); // a reminder, not the due date
   assert.equal(q('Task !nonsense').reminders.length, 0);
 });
