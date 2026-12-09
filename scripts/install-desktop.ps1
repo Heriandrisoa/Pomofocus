@@ -29,5 +29,19 @@ $s.IconLocation = "$exe,0"
 $s.Description = 'Pomofocus — minuteur pomodoro et widgets'
 $s.Save()
 
+# L'app Tâches et la saisie rapide, avec leur propre icône.
+Copy-Item (Join-Path $root 'desktop\Pomofocus.Desktop\Assets\tasks.ico') (Join-Path $dest 'tasks.ico') -Force
+foreach ($sc in @(
+    @{ Name = 'Tasks'; Args = '--tasks'; Desc = 'Tasks — vos tâches, à la Todoist' },
+    @{ Name = 'Quick Add task'; Args = '--quickadd'; Desc = 'Ajouter une tâche (Ctrl+Alt+Q)' })) {
+  $t = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) "$($sc.Name).lnk"))
+  $t.TargetPath = $exe
+  $t.Arguments = $sc.Args
+  $t.WorkingDirectory = $dest
+  $t.IconLocation = (Join-Path $dest 'tasks.ico')
+  $t.Description = $sc.Desc
+  $t.Save()
+}
+
 Write-Host "Installé : $exe"
 Write-Host "Raccourci : $lnk"

@@ -196,6 +196,8 @@ export const useTasks = create<Store>((set, get) => {
         if (topics.some((t) => ['tasks', 'projects', 'sections', 'labels', 'completed'].includes(t))) void refresh();
       });
       es.addEventListener('reminder', (e) => {
+        // Inside the Windows app, its own notification shows the reminder (with sound).
+        if ((window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview) return;
         const f = JSON.parse((e as MessageEvent).data) as FiredReminder;
         set((s) => ({ alerts: [...s.alerts.filter((a) => a.reminderId !== f.reminderId), f].slice(-4) }));
         notify(f, get);
