@@ -161,3 +161,15 @@ test('backup round-trip', async () => {
   assert.deepEqual(tasks.map((x: any) => x.title), ['Sauvegardée']);
   await t.app.close();
 });
+
+test('a paused timer adopts a new duration but keeps the time spent', async () => {
+  const t = await setup();
+  await t.call('POST', '/api/timer/start');
+  t.advance(2 * 60_000);
+  await t.call('POST', '/api/timer/pause');
+  const timer = (await t.call('PATCH', '/api/settings', { pomodoroMinutes: 10 }), (await t.call('GET', '/api/timer')).body);
+  assert.equal(timer.status, 'paused');
+  assert.equal(timer.durationMs, 10 * 60_000);
+  assert.equal(timer.remainingMs, 8 * 60_000);
+  await t.app.close();
+});

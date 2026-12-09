@@ -260,14 +260,17 @@ export function createTimer(db: DB, store: Store, hooks: TimerHooks, now: () => 
       return commit(s);
     },
 
-    /** Durations changed: an idle timer picks up the new length immediately. */
+    /**
+     * Durations changed: an idle timer picks up the new length; a paused one keeps
+     * the time already spent. A running round keeps its length until it ends.
+     */
     settingsChanged() {
       const s = load();
-      if (s.status !== 'idle') return;
+      if (s.status === 'running') return;
       const durationMs = stageSeconds(getSettings(db), s.stage) * 1000;
       if (durationMs === s.durationMs) return;
       s.durationMs = durationMs;
-      s.remainingMs = durationMs;
+      s.remainingMs = s.status === 'idle' ? durationMs : Math.max(1000, durationMs - s.elapsedMs);
       commit(s);
     },
 
