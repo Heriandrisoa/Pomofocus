@@ -19,3 +19,9 @@ android/.kotlin/
 *.iml
 hs_err_pid*.log
 replay_pid*.log
+
+# .NET
+desktop/**/bin/
+desktop/**/obj/
+desktop/**/publish/
+*.user
