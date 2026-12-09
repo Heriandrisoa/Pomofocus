@@ -121,6 +121,8 @@ export interface TaskInput {
   keepRecurrence?: boolean;
 }
 
+const withDefaults = (t: Task): Task => ({ ...t, reminders: t.reminders ?? [], labels: t.labels ?? [] });
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -148,7 +150,12 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export const api = {
-  state: () => request<State>('GET', '/api/t/state'),
+  // A server older than this page may leave out newer fields: fill them in.
+  state: async () => {
+    const st = await request<State>('GET', '/api/t/state');
+    st.tasks = st.tasks.map(withDefaults);
+    return st;
+  },
 
   createProject: (p: Partial<Project>) => request<Project>('POST', '/api/t/projects', p),
   updateProject: (id: number, p: Partial<Project>) => request<Project>('PATCH', `/api/t/projects/${id}`, p),
@@ -165,8 +172,8 @@ export const api = {
   updateLabel: (id: number, l: Partial<Label>) => request<Label>('PATCH', `/api/t/labels/${id}`, l),
   deleteLabel: (id: number) => request<void>('DELETE', `/api/t/labels/${id}`),
 
-  createTask: (t: TaskInput) => request<Task>('POST', '/api/t/tasks', t),
-  updateTask: (id: number, t: TaskInput) => request<Task>('PATCH', `/api/t/tasks/${id}`, t),
+  createTask: (t: TaskInput) => request<Task>('POST', '/api/t/tasks', t).then(withDefaults),
+  updateTask: (id: number, t: TaskInput) => request<Task>('PATCH', `/api/t/tasks/${id}`, t).then(withDefaults),
   deleteTask: (id: number) => request<void>('DELETE', `/api/t/tasks/${id}`),
   closeTask: (id: number, forever = false) => request<Task>('POST', `/api/t/tasks/${id}/close`, { forever }),
   reopenTask: (id: number) => request<Task>('POST', `/api/t/tasks/${id}/reopen`),
