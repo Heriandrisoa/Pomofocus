@@ -173,7 +173,7 @@ function useKeyboard(toggleHelp: () => void) {
         e.preventDefault();
         if (!ids.length) return;
         const i = focused === null ? (d > 0 ? -1 : ids.length) : ids.indexOf(focused);
-        st.setFocused(ids[Math.max(0, Math.min(ids.length - 1, i + d))]);
+        st.setFocused(ids[Math.max(0, Math.min(ids.length - 1, i + d))], true);
       };
 
       switch (k) {
@@ -195,7 +195,7 @@ function useKeyboard(toggleHelp: () => void) {
           // Click the row's checkbox so the completion animation plays.
           document.querySelector<HTMLElement>(`.task-row[data-id="${focusedTask.id}"] .checkbox`)?.click();
           const i = ids.indexOf(focusedTask.id);
-          st.setFocused(ids[i + 1] ?? ids[i - 1] ?? null);
+          st.setFocused(ids[i + 1] ?? ids[i - 1] ?? null, st.kbFocus);
           return;
         }
         case 't': e.preventDefault(); st.setRowMenu({ id: focusedTask.id, kind: 'date' }); return;

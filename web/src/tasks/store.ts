@@ -37,13 +37,15 @@ interface Store extends Data {
   completing: number[];
   /** Keyboard focus in the current list. */
   focusedId: number | null;
+  /** The focus came from the keyboard (drawn), not from hovering (only targets shortcuts). */
+  kbFocus: boolean;
   /** Task being edited inline. */
   editingId: number | null;
   /** A row's popover opened from the keyboard or its hover actions. */
   rowMenu: { id: number; kind: 'date' | 'priority' | 'labels' | 'move' | 'more' } | null;
   /** "A" / "Shift+A": open the add editor at the bottom / top of the view. */
   addRequest: { top: boolean; n: number } | null;
-  setFocused(id: number | null): void;
+  setFocused(id: number | null, keyboard?: boolean): void;
   setEditing(id: number | null): void;
   setRowMenu(m: Store['rowMenu']): void;
   requestAdd(top: boolean): void;
@@ -70,6 +72,13 @@ interface Store extends Data {
   updateSection(id: number, s: Partial<Section>): Promise<void>;
   deleteSection(id: number): Promise<void>;
 }
+
+// ---------------------------------------------------------------- stable row keys
+
+/** Real id → the temporary id a task was shown with before the server answered. */
+const keyAlias = new Map<number, number>();
+/** The React key of a task's row: unchanged when its temporary id becomes the real one. */
+export const rowKey = (id: number) => keyAlias.get(id) ?? id;
 
 // ---------------------------------------------------------------- routes in the URL hash
 
@@ -153,10 +162,11 @@ export const useTasks = create<Store>((set, get) => {
     toasts: [],
     completing: [],
     focusedId: null,
+    kbFocus: false,
     editingId: null,
     rowMenu: null,
     addRequest: null,
-    setFocused: (id) => set({ focusedId: id }),
+    setFocused: (id, keyboard = false) => set({ focusedId: id, kbFocus: keyboard && id !== null }),
     setEditing: (id) => set({ editingId: id, rowMenu: null }),
     setRowMenu: (m) => set({ rowMenu: m }),
     requestAdd: (top) => set((s) => ({ addRequest: { top, n: (s.addRequest?.n ?? 0) + 1 } })),
@@ -199,20 +209,27 @@ export const useTasks = create<Store>((set, get) => {
       const id = tempId--;
       const now = Date.now();
       const s = get();
+      // Show it where the server will put it: at the top, after a task, or at the end.
+      const after = input.after ? s.tasks.find((t) => t.id === input.after) : undefined;
+      const position = input.top ? -Number.MAX_SAFE_INTEGER : after ? after.position + 0.5 : Number.MAX_SAFE_INTEGER;
+      const dayOrder = input.top ? -Number.MAX_SAFE_INTEGER : after ? after.dayOrder + 0.5 : Number.MAX_SAFE_INTEGER;
       const optimistic: Task = {
         id, content: input.content ?? '', description: input.description ?? '',
         projectId: input.projectId ?? s.projects.find((p) => p.isInbox)?.id ?? 0,
         sectionId: input.sectionId ?? null, parentId: input.parentId ?? null,
         priority: input.priority ?? 1, due: null, deadline: input.deadline ?? null,
         durationMinutes: input.durationMinutes ?? null, labels: input.labels ?? [],
-        position: Number.MAX_SAFE_INTEGER, dayOrder: Number.MAX_SAFE_INTEGER, collapsed: false, checked: false,
+        position, dayOrder, collapsed: false, checked: false,
         completedAt: null, createdAt: now, updatedAt: now, pomodoros: { est: input.pomodorosEst ?? 0, done: 0 },
         ...preview,
       };
       return mutate(
         (st) => ({ tasks: [...st.tasks, optimistic] }),
         () => api.createTask(input),
-        (st, t) => ({ tasks: replaceTask(st.tasks, id, t) }),
+        (st, t) => {
+          keyAlias.set(t.id, id);
+          return { tasks: replaceTask(st.tasks, id, t) };
+        },
       );
     },
 
