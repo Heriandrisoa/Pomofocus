@@ -295,7 +295,8 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
 
-.row-main { flex: 1; min-width: 0; }
+/* Every task as tall as one with an info line (name 21 + 3 + info 18), info or not. */
+.row-main { flex: 1; min-width: 0; min-height: 42px; }
 .row-content { word-wrap: break-word; line-height: 21px; }
 .row-content.is-checked { color: var(--text-muted); text-decoration: line-through; }
 .row-content code, .tv-title code, .tv-desc code { font-size: 12.5px; background: var(--hover); padding: 1px 4px; border-radius: 4px; }
