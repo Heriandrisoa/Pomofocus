@@ -297,38 +297,68 @@ public sealed class FocusBarWidget : WidgetWindow
 }
 
 /// <summary>
-/// Tiny always-visible capsule: stage dot and remaining time. Stays above every window
-/// (except fullscreen apps); click to start/pause, double-click to open Pomofocus.
+/// Tiny always-visible tomato with the remaining time inside. Red while focusing, green
+/// (unripe) during breaks; it ripens from the bottom as the round progresses. Stays above
+/// every window except fullscreen apps. Click: start/pause, double-click: open Pomofocus.
 /// </summary>
 public sealed class PillWidget : WidgetWindow
 {
     public override string Id => "pill";
-    public override string DisplayName => "Mini pill";
+    public override string DisplayName => "Mini tomato";
     protected override bool AlwaysOnTop => true;
     protected override bool CanPinOnTop => false;
 
-    private readonly Ellipse _dot = new() { Width = 8, Height = 8, StrokeThickness = 1.5, Stroke = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _time = Label("", 13, FontWeights.Bold);
+    private const double W = 66, H = 62;
+    private static readonly Geometry BodyShape = Freeze(Geometry.Parse(
+        "M33,15 C24,8 3,11 3,35 C3,52 17,61 33,61 C49,61 63,52 63,35 C63,11 42,8 33,15 Z"));
+    private static readonly Geometry LeavesShape = Freeze(Geometry.Parse(
+        "M33,16 C29,16 23,17 18,14 C23,12 26,12 28,12 C26,9 25,6 26,3 C29,6 31,8 33,10 C35,8 37,6 40,3 C41,6 40,9 38,12 C40,12 43,12 48,14 C43,17 37,16 33,16 Z"));
+
+    private readonly Path _body = new() { Data = BodyShape };
+    private readonly Rectangle _ripe = new() { VerticalAlignment = VerticalAlignment.Bottom, Width = W };
+    private readonly Path _leaves = new() { Data = LeavesShape, StrokeThickness = 1 };
+    private readonly Path _stem = new() { Data = Geometry.Parse("M33,11 C33,7 34,4 37,2"), StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+    private readonly TextBlock _time = Label("", 14, FontWeights.Bold);
+    private readonly Grid _tomato;
     private bool _dragged;
     private Point _start;
+    private string _palette = "";
 
     public PillWidget()
     {
-        Card.Margin = new Thickness(6);
-        Card.CornerRadius = new CornerRadius(999);
-        Card.Padding = new Thickness(10, 3, 12, 4);
-        Card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Direction = 270, Opacity = 0.3 };
-        _time.Margin = new Thickness(7, 0, 0, 0);
-        _time.VerticalAlignment = VerticalAlignment.Center;
-        Card.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _dot, _time } };
+        // No card: the tomato is the whole widget.
+        Card.Margin = new Thickness(8);
+        Card.CornerRadius = new CornerRadius(0);
+        Card.BorderThickness = new Thickness(0);
+        Card.Background = null;
+        Card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.35 };
+
+        var shine = new Ellipse { Width = 13, Height = 7, Fill = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), RenderTransform = new RotateTransform(-32) };
+        Canvas.SetLeft(shine, 11); Canvas.SetTop(shine, 24);
+        var ripeLayer = new Grid { Width = W, Height = H, Clip = BodyShape, Children = { _ripe } };
+        _time.HorizontalAlignment = HorizontalAlignment.Center;
+        _time.VerticalAlignment = VerticalAlignment.Top;
+        _time.Margin = new Thickness(0, 28, 0, 0);
+        _time.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Direction = 270, Opacity = 0.45 };
+        _tomato = new Grid
+        {
+            Width = W, Height = H, Background = Brushes.Transparent,
+            Children = { _body, ripeLayer, new Canvas { Children = { shine } }, _stem, _leaves, _time },
+        };
+        Card.Child = _tomato;
+
         Card.MouseLeftButtonUp += (_, e) => { if (e.ClickCount == 1 && !_dragged) _ = S.Toggle(); };
         PreviewMouseLeftButtonDown += (_, _) => { _dragged = false; _start = new Point(Left, Top); };
         LocationChanged += (_, _) => { if (Math.Abs(Left - _start.X) + Math.Abs(Top - _start.Y) > 3) _dragged = true; };
         MouseDoubleClick += (_, _) => App.ShowMain();
+        MouseEnter += (_, _) => _tomato.RenderTransform = new ScaleTransform(1.06, 1.06, W / 2, H / 2);
+        MouseLeave += (_, _) => _tomato.RenderTransform = null;
         ToolTip = "Click: start / pause · double-click: open · drag to move";
         Native.ForegroundChanged += OnForeground;
         Closed += (_, _) => Native.ForegroundChanged -= OnForeground;
     }
+
+    private static Geometry Freeze(Geometry g) { g.Freeze(); return g; }
 
     // A video or a game in fullscreen should not carry a timer over it.
     private void OnForeground() => Dispatcher.BeginInvoke(() => Visibility = Native.FullscreenApp ? Visibility.Hidden : Visibility.Visible);
@@ -336,15 +366,44 @@ public sealed class PillWidget : WidgetWindow
     protected override void PlaceDefault()
     {
         var wa = SystemParameters.WorkArea;
-        Left = wa.Right - ActualWidth - 10;
-        Top = wa.Bottom - ActualHeight - 10;
+        Left = wa.Right - ActualWidth - 6;
+        Top = wa.Bottom - ActualHeight - 6;
+    }
+
+    private static Brush Vertical(Color top, Color bottom)
+    {
+        var b = new LinearGradientBrush(top, bottom, 90);
+        b.Freeze();
+        return b;
+    }
+
+    private void Paint(bool focus)
+    {
+        var key = focus ? "red" : "green";
+        if (key == _palette) return;
+        _palette = key;
+        if (focus)
+        {
+            _body.Fill = Vertical(Color.FromRgb(0xF2, 0x5C, 0x4C), Color.FromRgb(0xC2, 0x2E, 0x22));
+            _ripe.Fill = new SolidColorBrush(Color.FromArgb(70, 0xFF, 0xB0, 0x90));
+        }
+        else
+        {
+            _body.Fill = Vertical(Color.FromRgb(0x9C, 0xCC, 0x5A), Color.FromRgb(0x5E, 0x93, 0x2E));
+            _ripe.Fill = new SolidColorBrush(Color.FromArgb(80, 0xFF, 0xE0, 0x80));
+        }
+        _leaves.Fill = Vertical(Color.FromRgb(0x5D, 0xB0, 0x4A), Color.FromRgb(0x2E, 0x7D, 0x32));
+        _leaves.Stroke = new SolidColorBrush(Color.FromRgb(0x25, 0x66, 0x28));
+        _stem.Stroke = new SolidColorBrush(Color.FromRgb(0x3B, 0x7A, 0x2E));
     }
 
     protected override void Render()
     {
-        Card.Background = GlassBrush(235);
+        Paint(S.Timer.Stage == "pomodoro");
         _time.Text = S.RemainingText;
-        _dot.Fill = S.Running ? Brushes.White : Brushes.Transparent;
+        _ripe.Height = H * S.Progress;
+        _body.Opacity = S.Running ? 1 : 0.85;
+        _time.Opacity = S.Running ? 1 : 0.8;
     }
 }
 
@@ -371,7 +430,7 @@ public sealed class WidgetManager
         "tasks" => "Tasks",
         "stats" => "Today's stats",
         "bar" => "Focus bar (top of screen)",
-        "pill" => "Mini pill (always visible)",
+        "pill" => "Mini tomato (always visible)",
         _ => "Mini timer",
     };
 
