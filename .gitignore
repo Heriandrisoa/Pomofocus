@@ -17,3 +17,4 @@ android/.idea/
 android/.kotlin/
 *.apk
 *.iml
+hs_err_pid*.log
