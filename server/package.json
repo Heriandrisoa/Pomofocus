@@ -4,6 +4,7 @@
   "scripts": {
     "start": "node src/index.ts",
     "dev": "node --watch src/index.ts",
+    "mcp": "node src/mcp-stdio.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\" \"../shared/test/**/*.test.ts\""
   },
@@ -14,7 +15,9 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
-    "fastify": "^5.12.8"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
   },
   "private": true,
   "engines": {

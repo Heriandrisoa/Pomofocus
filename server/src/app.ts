@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,6 +18,8 @@ import { createReport, dayKey, parseTz } from './report.ts';
 import { getSettings, mergeSettings, publicSettings, saveSettings, ValidationError } from './settings.ts';
 import { createStore, NotFoundError } from './store.ts';
 import { createTimer } from './timer.ts';
+import { createMcpServer } from './mcp.ts';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
 export interface AppOptions {
   dbFile: string;
@@ -327,6 +329,24 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   }, 15_000);
   reminderTimer.unref();
   app.addHook('onClose', async () => clearInterval(reminderTimer));
+
+  // ---------- MCP (local AI assistants) ----------
+  // Stateless Streamable HTTP: a fresh server per request, sharing the stores.
+  app.post<{ Body: Body }>('/mcp', async (req, reply) => {
+    reply.hijack();
+    const server = createMcpServer({ tasks: tasksStore, timer, changed, now });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    reply.raw.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req.raw, reply.raw, req.body);
+  });
+  const noSessions = async (_req: unknown, reply: FastifyReply) =>
+    reply.code(405).header('Allow', 'POST').send({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null });
+  app.get('/mcp', noSessions);
+  app.delete('/mcp', noSessions);
 
   // ---------- backup ----------
   app.get('/api/backup', async (_req, reply) => {
