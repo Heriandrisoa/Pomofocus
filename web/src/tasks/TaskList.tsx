@@ -364,6 +364,7 @@ function TaskRow({ item, depth, showProject, focused, kbFocused, dragging, onFoc
       style={style}
       className={`task-row ${kbFocused ? 'kb-focus' : ''} ${dragging ? 'is-dragging' : ''} ${menu ? 'menu-open' : ''} ${item.childCount ? 'has-children' : ''} ${t.collapsed ? 'is-collapsed' : ''}`}
       onMouseMove={() => { if (!focused) onFocus(); }}
+      onMouseLeave={() => { const st = useTasks.getState(); if (!st.kbFocus && st.focusedId === t.id) st.setFocused(null); }}
       onClick={(e) => {
         // Clicks inside the row's popovers (portals) bubble here through React: not a row click.
         if (!e.currentTarget.contains(e.target as Node)) return;
@@ -454,7 +455,9 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
   const section = useTasks((s) => s.sections.find((x) => x.id === t.sectionId));
   const labels = useTasks((s) => s.labels);
   const showWhere = showProject && project;
-  const hasMeta = t.due || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0 || showWhere;
+  // Under a day's heading (Today, a day of Upcoming), the date itself is redundant: only a time or a repeat shows.
+  const sameDay = !!t.due && item.group.date === t.due.date && !t.due.time && !t.due.isRecurring;
+  const hasMeta = (t.due && !sameDay) || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0 || showWhere;
   return (
     <>
       <Checkbox task={t} />
@@ -463,7 +466,7 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
         {t.description && <div className="row-desc">{renderInline(t.description.split('\n')[0])}</div>}
         {hasMeta ? (
           <div className="row-meta">
-            {t.due && (
+            {t.due && !sameDay && (
               <span className={`meta date tone-${dateTone(t.due, today)}`}>
                 <IconCalendar size={13} /> {dueLabel(t.due, today)}
                 {t.due.isRecurring && <IconRepeat size={13} />}
@@ -510,7 +513,7 @@ export function Checkbox({ task }: { task: Task }) {
       role="checkbox"
       aria-checked={checked}
       aria-label={checked ? 'Mark as not done' : 'Complete task'}
-      className={`checkbox p${task.priority} ${checked ? 'checked' : ''}`}
+      className={`checkbox p${task.priority} ${checked ? 'checked' : ''} ${checking ? 'just-checked' : ''}`}
       style={{ '--prio': PRIORITY_COLOR[task.priority] } as React.CSSProperties}
       onClick={(e) => {
         e.stopPropagation();
