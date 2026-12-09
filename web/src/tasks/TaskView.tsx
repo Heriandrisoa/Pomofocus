@@ -8,6 +8,7 @@ import { Checkbox, TaskList, confirmDelete, type Group } from './TaskList';
 import { Popover, MenuItem } from './Popover';
 import { Scheduler } from './Scheduler';
 import { Stepper } from './controls';
+import { Editor } from './Editor';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
 import { renderBlocks, renderInline } from './markdown';
@@ -80,7 +81,10 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
             <div className="tv-title-row">
               <Checkbox task={task} />
               {editing === 'title' ? (
-                <InlineText value={task.content} single onSave={(v) => { if (v.trim()) set({ content: v.trim() }, { content: v.trim() }); setEditing('none'); }} onCancel={() => setEditing('none')} />
+                <div className="tv-title-editor">
+                  {/* The same editor as Quick Add: "demain 9h", "!!1", "#Projet"… still apply. */}
+                  <Editor task={task} variant="title" onDone={() => setEditing('none')} onCancel={() => setEditing('none')} />
+                </div>
               ) : (
                 <h2 className={`tv-title ${task.checked ? 'is-checked' : ''}`} onClick={() => setEditing('title')}>{renderInline(task.content)}</h2>
               )}

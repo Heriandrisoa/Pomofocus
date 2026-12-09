@@ -195,17 +195,17 @@ kbd {
 
 /* ---------------------------------------------------------------- views */
 
-.view-header { margin-bottom: 8px; }
+.view-header { margin-bottom: 8px; padding: 0 12px; }
 .view-title-row { display: flex; align-items: center; gap: 6px; min-height: 40px; }
 .view-title { font-size: 26px; line-height: 36px; font-weight: 700; margin: 0; }
 .view-sub { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; display: flex; align-items: center; gap: 4px; }
 .count-check { font-size: 11px; }
 
 .group-header {
-  position: relative; display: flex; align-items: center; gap: 2px; min-height: 36px; margin-top: 24px; padding: 4px 0 6px;
+  position: relative; display: flex; align-items: center; gap: 2px; min-height: 36px; margin-top: 24px; padding: 4px 4px 6px 12px;
   border-bottom: 1px solid var(--line); font-weight: 700; font-size: 14px; margin-bottom: 2px;
 }
-.group-header .collapse { position: absolute; left: -30px; top: 5px; color: var(--text-muted); }
+.group-header .collapse { position: absolute; left: -18px; top: 5px; color: var(--text-muted); }
 .group-header.day .group-title { color: var(--text-soft); }
 .group-count { color: var(--text-muted); font-weight: 500; font-size: 12px; margin-left: 8px; }
 .section-more { opacity: 0; transition: opacity .12s; }
@@ -233,12 +233,12 @@ kbd {
 
 .row-wrap { overflow: visible; }
 .task-row {
-  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 13px 0 12px; border-bottom: 1px solid var(--line);
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 16px 12px 15px; border-bottom: 1px solid var(--line);
   cursor: pointer; background: var(--bg);
 }
 /* Keyboard focus only (j / k): hovering just reveals the actions. */
 .task-row.kb-focus::before {
-  content: ''; position: absolute; inset: 2px -8px; border-radius: 8px; background: var(--hover);
+  content: ''; position: absolute; inset: 2px 0; border-radius: 8px; background: var(--hover);
   box-shadow: inset 2px 0 0 var(--accent); z-index: 0; pointer-events: none;
 }
 .task-row > * { position: relative; z-index: 1; }
@@ -256,26 +256,26 @@ kbd {
   border: 2px solid var(--accent); background: var(--bg); box-sizing: border-box;
 }
 .drag-handle {
-  position: absolute !important; left: -30px; top: 11px; color: var(--text-muted); opacity: 0; cursor: move; width: 24px; height: 26px;
+  position: absolute !important; left: -18px; top: 14px; color: var(--text-muted); opacity: 0; cursor: move; width: 24px; height: 26px;
   display: grid; place-items: center; border-radius: 5px; touch-action: none; transition: opacity .12s, background .12s;
 }
-.task-row.has-children .drag-handle { left: -54px; }
+.task-row.has-children .drag-handle { left: -42px; }
 .task-row:hover .drag-handle { opacity: 1; }
 .drag-handle:hover { background: var(--hover); color: var(--text); }
 .drag-handle:active { cursor: move; }
 /* While a task is moved: the four-arrow move cursor everywhere. */
 body.is-moving, body.is-moving * { cursor: move !important; }
-.subtask-toggle { position: absolute !important; left: -28px; top: 12px; opacity: 0; transition: opacity .12s, background .12s; }
+.subtask-toggle { position: absolute !important; left: -14px; top: 15px; opacity: 0; transition: opacity .12s, background .12s; }
 .task-row:hover .subtask-toggle, .task-row.is-collapsed .subtask-toggle, .subtask-toggle:focus-visible { opacity: 1; }
 .subtask-toggle svg { transition: transform .2s cubic-bezier(.3, .7, .4, 1); }
 .subtask-toggle.closed svg { transform: rotate(-90deg); }
 .drag-ghost {
-  background: var(--bg); box-shadow: var(--shadow-lift); border-radius: 8px; padding: 0 14px; display: flex; gap: 10px; align-items: flex-start;
+  background: var(--bg); box-shadow: var(--shadow-lift); border-radius: 8px; padding: 0 12px; display: flex; gap: 10px; align-items: flex-start;
   cursor: move; transform: scale(1.01);
 }
 .drag-ghost .checkbox { margin-top: 10px; }
-.drag-ghost .row-main { padding: 13px 0 12px; }
-.drag-ghost .checkbox { margin-top: 15px; }
+.drag-ghost .row-main { padding: 16px 0 15px; }
+.drag-ghost .checkbox { margin-top: 18px; }
 
 .checkbox {
   flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--prio); position: relative;
@@ -310,14 +310,14 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 .tone-later { color: var(--text-muted); }
 .row-project { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; white-space: nowrap; color: var(--text-meta); }
 .row-actions {
-  position: absolute !important; right: 0; top: 8px; display: flex; gap: 2px; padding-left: 16px; opacity: 0; pointer-events: none;
+  position: absolute !important; right: 8px; top: 12px; display: flex; gap: 2px; padding-left: 16px; opacity: 0; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--bg) 14px); transition: opacity .1s;
 }
 .task-row.kb-focus .row-actions { background: linear-gradient(to right, transparent, var(--hover) 14px); }
 .task-row:hover .row-actions, .task-row.menu-open .row-actions, .task-row.kb-focus .row-actions { opacity: 1; pointer-events: auto; }
 
 .add-task-btn {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 0; color: var(--text-muted); text-align: left; border-radius: 6px;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 12px; color: var(--text-muted); text-align: left; border-radius: 6px;
 }
 .add-task-btn .plus { color: var(--accent); display: grid; }
 .add-task-btn .plus-filled { display: none; color: var(--accent); }
@@ -349,6 +349,7 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 .name-input::selection { background: rgba(36, 111, 224, .28); color: transparent; }
 /* Recognised tokens: a pill drawn with a shadow, so the text never moves. */
 mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.tok-priority { background: color-mix(in srgb, var(--tok, var(--p4)) 22%, transparent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--tok, var(--p4)) 22%, transparent) !important; }
 .tok-date, .tok-recurrence { background: var(--mark-date); box-shadow: 0 0 0 2px var(--mark-date); }
 .tok-project, .tok-section, .tok-label, .tok-priority, .tok-reminder, .tok-deadline, .tok-duration {
   background: var(--mark-attr); box-shadow: 0 0 0 2px var(--mark-attr);
@@ -595,6 +596,11 @@ mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break:
 .md-h2 { font-size: 16px; font-weight: 700; }
 .md-h3 { font-weight: 700; }
 .inline-text { flex: 1; margin-left: 28px; }
+.tv-title-editor { flex: 1; min-width: 0; }
+.tv-title-editor .editor { margin: 0; }
+.editor.title .editor-fields { padding: 8px 12px; }
+.editor.title .name-mirror, .editor.title .name-input { font-size: 20px; line-height: 30px; font-weight: 600; }
+.title-actions { margin: 8px 0 0; padding: 0; }
 .tv-title-row .inline-text { margin-left: 0; }
 .inline-text textarea {
   width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; resize: none; outline: none; background: var(--bg);
