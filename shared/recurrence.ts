@@ -196,12 +196,21 @@ type ShapeRule = (m: RegExpExecArray) => Shape | null;
 const shape = (src: string, read: ShapeRule) => ({ rx: sticky(src + E), read });
 
 const UNIT: Record<string, Freq> = { h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year' };
+/** French unit words → frequency. */
+const unitFr = (u: string): Freq => {
+  const x = u.toLowerCase();
+  return x.startsWith('h') ? 'hour' : x.startsWith('j') ? 'day' : x.startsWith('s') ? 'week' : x === 'mois' ? 'month' : 'year';
+};
 
 // What follows "every" (the interval is read before, as in "every 2 weeks").
 const SHAPES = [
   shape('(hours?|hrs?|days?|weeks?|months?|years?)', (m) => ({ freq: UNIT[m[1][0].toLowerCase()] })),
   shape('(?:workdays?|weekdays?|work\\s+days?)', () => ({ freq: 'week', weekdays: [1, 2, 3, 4, 5] })),
-  shape('weekends?', () => ({ freq: 'week', weekdays: [6, 0] })),
+  shape('week[-\\s]?ends?', () => ({ freq: 'week', weekdays: [6, 0] })),
+  // French
+  shape('(heures?|jours?|semaines?|mois|ans?|ann[ée]es?)', (m) => ({ freq: unitFr(m[1]) })),
+  shape('jours?\\s+(?:ouvr[ée]s?|ouvrables?)', () => ({ freq: 'week', weekdays: [1, 2, 3, 4, 5] })),
+  shape('(matins?|soirs?|nuits?|apr[eè]s-midis?)', (m) => ({ freq: 'day', time: PARTS_OF_DAY[m[1].toLowerCase().replace(/s$/, '')] })),
   shape(`(${W}(?:${SEP}${W})*)`, (m) => ({
     freq: 'week',
     weekdays: m[1].split(new RegExp(SEP, 'i')).map((w) => WEEKDAYS[w.trim().toLowerCase()]),
@@ -233,12 +242,12 @@ const ADVERBS: Record<string, [Freq, number]> = {
   monthly: ['month', 1], quarterly: ['month', 3], yearly: ['year', 1], annually: ['year', 1],
 };
 
-const everyRx = sticky(`(?:every|ev)(!?)\\s+(?:(other|${RX.count})\\s*)?`);
+const everyRx = sticky(`(?:every|ev|tou(?:te)?s\\s+les|chaque)(!?)\\s+(?:(other|${RX.count})\\s*)?`);
 const afterRx = sticky(`after\\s+(${RX.count})\\s*(hours?|hrs?|days?|weeks?|months?|years?)${E}`);
 const adverbRx = sticky(`(${Object.keys(ADVERBS).join('|')})${E}`);
-const atRx = sticky('\\s+(?:at\\s+|@\\s*)?');
-const modRx = sticky('\\s+(starting(?:\\s+on)?|from|until|ending(?:\\s+on)?|for)\\s+');
-const forRx = sticky(`(${RX.count})\\s*(days?|weeks?|months?|years?)${E}`);
+const atRx = sticky('\\s+(?:at\\s+|à\\s+|@\\s*)?');
+const modRx = sticky("\\s+(starting(?:\\s+on)?|from|until|ending(?:\\s+on)?|for|à\\s+partir\\s+(?:du|de\\s+la|de|d['’])|dès|jusqu['’](?:au|à\\s+la|à)|pendant)(?:\\s+|(?<=['’]))");
+const forRx = sticky(`(${RX.count})\\s*(days?|weeks?|months?|years?|jours?|semaines?|mois|ans?|ann[ée]es?)${E}`);
 
 function readShape(s: string, pos: number): { end: number; shape: Shape; interval: number; bang: boolean } | null {
   let m = matchAt(afterRx, s, pos);
@@ -298,17 +307,19 @@ export function matchRecurrence(s: string, pos: number, ctx: DateContext): Omit<
     if (!mod) break;
     const word = mod[1].toLowerCase();
     const at = end + mod[0].length;
-    if (word === 'for') {
+    if (word === 'for' || word === 'pendant') {
       const f = matchAt(forRx, s, at);
       if (!f) break;
       const from = start ?? today;
-      until = addFreq(from, UNIT[f[2][0].toLowerCase()], countValue(f[1])) - 1;
+      const u = f[2].toLowerCase();
+      const freq = /^(days?|weeks?|months?|years?)$/.test(u) ? UNIT[u[0]] : unitFr(u);
+      until = addFreq(from, freq, countValue(f[1])) - 1;
       end = forRx.lastIndex;
       continue;
     }
     const d = matchDate(s, at, ctx);
     if (!d) break;
-    if (word.startsWith('starting') || word === 'from') start = d.value;
+    if (word.startsWith('starting') || word === 'from' || word.startsWith('à') || word === 'dès') start = d.value;
     else until = d.value;
     end = d.end;
   }

@@ -29,7 +29,8 @@ interface Props {
   /** After adding: stay open for the next task (inline) or close (Quick Add). */
   onDone: () => void;
   onCancel: () => void;
-  variant?: 'inline' | 'modal';
+  /** title: the task view's title, only the name field (typed attributes still apply). */
+  variant?: 'inline' | 'modal' | 'title';
   submitLabel?: string;
 }
 
@@ -134,7 +135,14 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     const left = Math.max(0, Math.min(m.offsetLeft - 8, wrap.clientWidth - 260));
     setAcPos({ left, top: m.offsetTop + m.offsetHeight + 4 });
   }, [sigil?.start, suggestions.length, text]);
-  useEffect(() => inputRef.current?.focus(), []);
+  // Focus with the caret at the end (editing an existing name).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    setCaret(el.value.length);
+  }, []);
 
   // The textarea grows with its text (the mirror decides the height).
   useLayoutEffect(() => {
@@ -330,6 +338,12 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
         />}
       </div>
 
+      {variant === 'title' ? (
+        <div className="form-actions title-actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn primary" disabled={!canSubmit} onClick={() => void submit()}>Save</button>
+        </div>
+      ) : (
       <div className="editor-bottom">
       <div className="chips">
         <button type="button" className={`chip chip-more ${menu === 'more' ? 'open' : ''}`} ref={(el) => { anchors.current.more = el; }}
@@ -373,6 +387,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
         </button>
       </div>
       </div>
+      )}
 
       {menu === 'more' && (
         <Popover anchor={anchors.current.more} onClose={close} width={240}>
@@ -436,7 +451,12 @@ function renderHighlighted(text: string, tokens: Token[], markAt: number, marker
     const body: ReactNode[] = inside
       ? [text.slice(p.start, markAt), marker, text.slice(markAt, p.end)]
       : [text.slice(p.start, p.end)];
-    out.push(p.kind ? <mark key={p.start} className={`tok tok-${p.kind}`}>{body}</mark> : <span key={p.start}>{body}</span>);
+    const tok = p.kind ? tokens.find((t) => t.start === p.start) : undefined;
+    // A priority token wears its priority's colour (p1 red, p2 orange, p3 blue).
+    const style = tok?.kind === 'priority' && tok.priority > 1
+      ? ({ '--tok': PRIORITY_COLOR[tok.priority], color: PRIORITY_COLOR[tok.priority] } as React.CSSProperties)
+      : undefined;
+    out.push(p.kind ? <mark key={p.start} className={`tok tok-${p.kind}`} style={style}>{body}</mark> : <span key={p.start}>{body}</span>);
   }
   if (markAt >= text.length && markAt >= 0) out.push(marker);
   return out;
