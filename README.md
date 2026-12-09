@@ -67,7 +67,8 @@ L'app ajoute :
 
   Un clic droit sur un widget ouvre son menu : opacité, verrouiller la position, « Keep above windows »
   (pour le garder au-dessus des fenêtres), fermer.
-- **Mini pill** : petite capsule (point d'étape + temps restant) toujours visible au-dessus des fenêtres,
+- **Mini tomato** : petite tomate avec le temps restant, rouge pendant le focus, verte pendant les pauses,
+  qui « mûrit » à mesure que le round avance. Toujours visible au-dessus des fenêtres,
   masquée quand une app est en plein écran. Clic : démarrer / pause ; double-clic : ouvrir Pomofocus.
 - **Rétablir un widget fermé** : clic droit sur l'icône de la zone de notification > Widgets, bouton
   « Widgets » de la fenêtre principale, ou Réglages > Bureau > Widgets. `Show all` les rouvre tous,
