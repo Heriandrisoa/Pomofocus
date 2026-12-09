@@ -5,7 +5,7 @@
     "start": "node src/index.ts",
     "dev": "node --watch src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\" \"../shared/test/**/*.test.ts\""
   },
   "type": "module",
   "devDependencies": {
