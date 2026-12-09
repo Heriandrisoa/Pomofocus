@@ -5,11 +5,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { activeSigil, parseQuickAdd, type Token } from '../../../shared/quickadd';
 import type { Due, Task, TaskInput } from './api';
 import { useTasks } from './store';
-import { Popover } from './Popover';
+import { Popover, MenuItem } from './Popover';
 import { Scheduler, type DuePick } from './Scheduler';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
-import { IconSend, IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat } from './icons';
+import { IconSend, IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat, IconPlus } from './icons';
 
 export interface EditorDefaults {
   projectId?: number;
@@ -65,7 +65,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
       : {},
   );
   const [caret, setCaret] = useState(0);
-  const [menu, setMenu] = useState<null | 'date' | 'deadline' | 'priority' | 'labels' | 'project'>(null);
+  const [menu, setMenu] = useState<null | 'more' | 'date' | 'deadline' | 'priority' | 'labels' | 'project'>(null);
+  // Only the name at first: the description waits behind "+" (or ↓), unless the task already has one.
+  const [showDesc, setShowDesc] = useState(!!task?.description);
+  const descRef = useRef<HTMLTextAreaElement>(null);
+  const openDesc = () => { setShowDesc(true); setMenu(null); requestAnimationFrame(() => descRef.current?.focus()); };
   const [acIndex, setAcIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
@@ -209,6 +213,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     void s.addTask(input, preview);
     setText('');
     setDescription('');
+    setShowDesc(false);
     setIgnored([]);
     setExplicit({});
     onDone();
@@ -224,6 +229,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void submit();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      openDesc();
       return;
     }
     if (e.key === 'Escape') {
@@ -304,7 +314,8 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
             </div>
           )}
         </div>
-        <textarea
+        {showDesc && <textarea
+          ref={descRef}
           className="desc-input"
           rows={1}
           placeholder="Description"
@@ -313,12 +324,18 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); }
             if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
+            // Back to the name from an empty description.
+            if ((e.key === 'ArrowUp' || e.key === 'Backspace') && !description) { e.preventDefault(); if (e.key === 'Backspace') setShowDesc(false); inputRef.current?.focus(); }
           }}
-        />
+        />}
       </div>
 
       <div className="editor-bottom">
       <div className="chips">
+        <button type="button" className={`chip chip-more ${menu === 'more' ? 'open' : ''}`} ref={(el) => { anchors.current.more = el; }}
+          title="More" aria-label="More" onClick={() => setMenu(menu === 'more' ? null : 'more')}>
+          <IconPlus size={18} />
+        </button>
         {chip('date', due ? (
           <span className={`tone-${dateTone(due, today)}`}>
             <IconCalendar size={16} /> {dueLabel(due, today)}{due.isRecurring && <IconRepeat size={13} />}
@@ -357,6 +374,13 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
       </div>
       </div>
 
+      {menu === 'more' && (
+        <Popover anchor={anchors.current.more} onClose={close} width={240}>
+          <div className="menu">
+            <MenuItem icon={<DescGlyph />} label="Description" hint={<kbd>↓</kbd>} active={showDesc} onClick={openDesc} />
+          </div>
+        </Popover>
+      )}
       {menu === 'date' && (
         <Popover anchor={anchors.current.date} onClose={close} width={250}>
           <Scheduler due={due} durationMinutes={duration} onClose={close}
@@ -388,6 +412,12 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     </div>
   );
 }
+
+const DescGlyph = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <path d="M3 5h12M3 9h12M3 13h7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
 
 /** The text with its tokens marked; a zero-width marker at `markAt` (to place the suggestions). */
 function renderHighlighted(text: string, tokens: Token[], markAt: number, markerRef: React.Ref<HTMLSpanElement>): ReactNode[] {
