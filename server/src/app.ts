@@ -348,6 +348,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     await app.register(fastifyStatic, { root: opts.webDir, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Route inconnue' });
+      if (req.url === '/tasks' || req.url.startsWith('/tasks/') || req.url.startsWith('/tasks?')) return reply.sendFile('tasks.html');
       return reply.sendFile('index.html');
     });
   }
