@@ -10,7 +10,7 @@ namespace Pomofocus.Desktop.Tasks;
 
 /// <summary>
 /// Global Quick Add: a small window over everything. Type a task the Todoist way
-/// ("Pay rent tomorrow 9am p1 #Home @money !30m"); what the server understands shows as
+/// ("Pay rent tomorrow 9am p1 #Home @money !30m ~2"); what the server understands shows as
 /// chips while typing. Enter adds, Esc (or clicking elsewhere) closes.
 /// </summary>
 public sealed class QuickAddWindow : Window
@@ -18,7 +18,7 @@ public sealed class QuickAddWindow : Window
     private static QuickAddWindow? _open;
 
     private readonly TextBox _input = new();
-    private readonly TextBlock _placeholder = Text("e.g. Pay rent tomorrow 9am p1 #Home !30m", 16, TasksLook.Muted);
+    private readonly TextBlock _placeholder = Text("e.g. Write report tomorrow 9am p1 #Work ~3", 16, TasksLook.Muted);
     private readonly WrapPanel _chips = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly TextBlock _where = Text("Inbox", 13, TasksLook.Soft);
     private readonly ContentControl _whereIcon = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -157,6 +157,7 @@ public sealed class QuickAddWindow : Window
         _chips.Children.Add(prio > 1 ? Chip(TasksUi.FlagFill, $"P{5 - prio}", TasksLook.Priority(prio), true) : Chip(TasksUi.Flag, "", TasksLook.Soft));
         if (p?.Labels.Count > 0) _chips.Children.Add(Chip(TasksUi.Tag, string.Join(", ", p.Labels), TasksLook.Soft));
         if (p?.Reminders > 0) _chips.Children.Add(Chip(TasksUi.Alarm, p.Reminders.ToString(), TasksLook.Soft));
+        if (p?.Pomodoros > 0) _chips.Children.Add(Chip(TasksUi.Tomato, p.Pomodoros == 1 ? "1 pomodoro" : $"{p.Pomodoros} pomodoros", TasksLook.Accent, true));
         if (p?.Deadline != null) _chips.Children.Add(Chip(TasksUi.Deadline, TasksLook.DueLabel(new TDue { Date = p.Deadline }, today), TasksLook.Soft));
         // Inbox, or "# Project" in the project's colour (a new project keeps the neutral grey).
         bool inbox = p?.Project == null || p.Project.Equals("Inbox", StringComparison.OrdinalIgnoreCase);
@@ -198,7 +199,10 @@ public sealed class QuickAddWindow : Window
         };
         var title = Text(r.Task!.Content, 15, TasksLook.Text, FontWeights.SemiBold);
         var where = r.Preview.Project ?? "Inbox";
-        var sub = Text(r.Task.Due != null ? $"Added to {where} · {TasksLook.DueLabel(r.Task.Due, today)}" : $"Added to {where}", 12.5, TasksLook.Soft);
+        var details = $"Added to {where}";
+        if (r.Task.Due != null) details += $" · {TasksLook.DueLabel(r.Task.Due, today)}";
+        if (r.Preview.Pomodoros > 0) details += $" · {r.Preview.Pomodoros} 🍅";
+        var sub = Text(details, 12.5, TasksLook.Soft);
         var words = new StackPanel { Margin = new Thickness(12, 0, 0, 0), Children = { title, sub } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 18, 18, 18), Children = { tick, words } };
         _body.Children.Clear();
