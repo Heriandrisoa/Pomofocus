@@ -1,5 +1,5 @@
 // Quick Add: reads a typed task line and pulls out its attributes, Todoist style.
-// Priorities: p1–p4 or !!1–!!4.
+// Priorities: p1–p4 or !!1–!!4. Pomodoros: ~3, 🍅3, 3🍅, "3 pomodoros" or "3 pomos".
 // "Pay rent every 1st #Home /Bills @money p1 !1hb {dec 30} for 15m"
 // Tokens keep their position so the editor can highlight them while typing.
 
@@ -20,7 +20,8 @@ export type Token =
   | { kind: 'priority'; start: number; end: number; text: string; priority: number }
   | { kind: 'reminder'; start: number; end: number; text: string; reminder: Reminder }
   | { kind: 'deadline'; start: number; end: number; text: string; date: string }
-  | { kind: 'duration'; start: number; end: number; text: string; minutes: number; time?: string };
+  | { kind: 'duration'; start: number; end: number; text: string; minutes: number; time?: string }
+  | { kind: 'pomodoros'; start: number; end: number; text: string; count: number };
 
 export interface QuickAddOptions extends DateContext {
   /** Known names, so "#Home office" can match a project with a space in its name. */
@@ -50,6 +51,8 @@ export interface QuickAddResult {
   reminders: Reminder[];
   deadline: string | null;
   durationMinutes: number | null;
+  /** Estimated pomodoros. */
+  pomodoros: number | null;
 }
 
 const BOUNDARY = '(?<=^|\\s)';
@@ -76,6 +79,9 @@ const toRx = sticky(`\\s*(?:to|-)\\s*`);
 const reminderRelRx = sticky(`(?:(\\d+)h)?(?:(\\d+)m)?b?${E}`);
 // p1–p4, or !!1–!!4
 const priorityRx = new RegExp(`${BOUNDARY}(?:p|!!)([1-4])${E}`, 'giu');
+// ~3, 🍅3, 3🍅, 3 pomodoros, 3 pomos
+const pomodoroRx = new RegExp(
+  `${BOUNDARY}(?:~(\\d{1,3})|🍅\\s*(\\d{1,3})|(\\d{1,3})\\s*🍅|(\\d{1,3})\\s*pomo(?:doro)?s?${E})`, 'giu');
 
 function parseReminder(s: string, pos: number, o: QuickAddOptions): { end: number; reminder: Reminder } | null {
   const later = /^later(?![\p{L}\p{N}])/iu.exec(s.slice(pos));
@@ -151,6 +157,12 @@ export function parseQuickAdd(input: string, o: QuickAddOptions): QuickAddResult
     add({ kind: 'priority', start, end: start + p[0].length, text: p[0], priority: 5 - Number(p[1]) });
   }
 
+  // Estimated pomodoros
+  for (const p of input.matchAll(pomodoroRx)) {
+    const count = Number(p[1] ?? p[2] ?? p[3] ?? p[4]);
+    if (count >= 1 && count <= 999) add({ kind: 'pomodoros', start: p.index, end: p.index + p[0].length, text: p[0], count });
+  }
+
   // Durations: "for 1h15m", "from 9:30 to 10:00"
   const wordRx = /(?<=^|\s)(for|from)(?=\s)/giu;
   while ((m = wordRx.exec(input))) {
@@ -214,7 +226,7 @@ export function parseQuickAdd(input: string, o: QuickAddOptions): QuickAddResult
 
   const result: QuickAddResult = {
     content, tokens, due: null, recurrence: null, dueString: null, project: null, section: null,
-    labels: [], priority: 1, reminders: [], deadline: null, durationMinutes: null,
+    labels: [], priority: 1, reminders: [], deadline: null, durationMinutes: null, pomodoros: null,
   };
   let durationTime: string | undefined;
   for (const t of tokens) {
@@ -236,6 +248,7 @@ export function parseQuickAdd(input: string, o: QuickAddOptions): QuickAddResult
       case 'priority': result.priority = t.priority; break;
       case 'reminder': result.reminders.push(t.reminder); break;
       case 'deadline': result.deadline = t.date; break;
+      case 'pomodoros': result.pomodoros = t.count; break;
       case 'duration':
         result.durationMinutes = t.minutes;
         durationTime = t.time;

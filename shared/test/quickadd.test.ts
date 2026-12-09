@@ -141,3 +141,17 @@ test('French quick add', () => {
   assert.deepEqual(r.due, { date: '2026-12-10', time: '09:00' });
   assert.equal(q('Sport tous les lundis').recurrence?.freq, 'week');
 });
+
+test('estimated pomodoros', () => {
+  for (const s of ['Write report ~3 tomorrow', 'Write report 🍅3 tomorrow', 'Write report 3🍅 tomorrow', 'Write report 3 pomodoros tomorrow', 'Write report tomorrow 3 pomos']) {
+    const r = q(s);
+    assert.equal(r.content, 'Write report', s);
+    assert.equal(r.pomodoros, 3, s);
+    assert.deepEqual(r.due, { date: '2026-12-10', time: null }, s);
+  }
+  assert.equal(q('Read 1 pomodoro').pomodoros, 1);
+  assert.equal(q('Read ~0').pomodoros, null);
+  assert.equal(q('Buy 3 pommes').pomodoros, null);
+  assert.equal(q('a~3').pomodoros, null);
+  assert.equal(q('Write report').pomodoros, null);
+});
