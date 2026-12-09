@@ -132,3 +132,11 @@ test('autocomplete context', () => {
   assert.equal(activeSigil('Buy milk #home now', 18), null);
   assert.equal(activeSigil('mail bob@x', 10), null);
 });
+
+test('French quick add', () => {
+  const r = q('Payer le loyer demain à 9h !!1');
+  assert.equal(r.content, 'Payer le loyer');
+  assert.equal(r.priority, 4);
+  assert.deepEqual(r.due, { date: '2026-12-10', time: '09:00' });
+  assert.equal(q('Sport tous les lundis').recurrence?.freq, 'week');
+});

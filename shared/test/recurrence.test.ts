@@ -121,3 +121,17 @@ test('finds a recurrence inside a task name', () => {
   assert.equal(m.start, 13);
   assert.deepEqual(m.rule.weekdays, [1, 4]);
 });
+
+test('French recurrences', () => {
+  first('tous les jours', '2026-12-09');
+  first('chaque jour à 9h', '2026-12-10', '09:00'); // 9:00 has passed today
+  first('tous les lundis', '2026-12-14');
+  first('chaque vendredi', '2026-12-11');
+  assert.equal(parse('tous les 2 jours').rule.interval, 2);
+  assert.equal(parse('toutes les semaines').rule.freq, 'week');
+  assert.equal(parse('tous les mois').rule.freq, 'month');
+  assert.equal(parse('tous les ans').rule.freq, 'year');
+  assert.deepEqual(parse('jours ouvrés'.replace(/^/, 'tous les ')).rule.weekdays, [1, 2, 3, 4, 5]);
+  assert.equal(parse('tous les jours jusqu’au 31 décembre').rule.until, '2026-12-31');
+  assert.equal(parse('chaque lundi à partir du 1er février').rule.anchor, '2027-02-01');
+});

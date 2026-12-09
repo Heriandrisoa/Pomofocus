@@ -124,3 +124,38 @@ test('finds dates inside a task name', () => {
   assert.deepEqual(findDates('Update todoist import', ctx), []);
   assert.equal(findDates('Pay rent end of month', ctx)[0].text, 'end of month');
 });
+
+test('French dates and times', () => {
+  check("aujourd'hui", '2026-12-09');
+  check('aujourd’hui', '2026-12-09');
+  check('demain', '2026-12-10');
+  check('après-demain', '2026-12-11');
+  check('apres demain', '2026-12-11');
+  check('hier', '2026-12-08');
+  check('vendredi', '2026-12-11');
+  check('mercredi', '2026-12-09');
+  check('lundi prochain', '2026-12-14');
+  check('semaine prochaine', '2026-12-14');
+  check('ce week-end', '2026-12-12');
+  check('dans 3 jours', '2026-12-12');
+  check('dans deux semaines', '2026-12-23');
+  check('15 janvier', '2027-01-15');
+  check('le 1er février', '2027-02-01');
+  check('le 20', '2026-12-20');
+  check('fin du mois', '2026-12-31');
+  check('demain à 14h', '2026-12-10', '14:00');
+  check('demain 9h30', '2026-12-10', '09:30');
+  check('demain matin', '2026-12-10', '09:00');
+  check('ce soir', '2026-12-09', '19:00');
+  check('à 18h', '2026-12-09', '18:00');
+  check('à midi', '2026-12-09', '12:00');
+  check('dans 2 heures', '2026-12-09', '16:30');
+  assert.deepEqual(parseDate('pas de date', ctx), { kind: 'none' });
+});
+
+test('French words are found inside a task line', () => {
+  const d = findDates('Payer le loyer demain à 9h', ctx);
+  assert.equal(d.length, 1);
+  assert.equal(d[0].text, 'demain à 9h');
+  assert.equal(findDates('Acheter un clavier MIDI', ctx).length, 0);
+});

@@ -89,12 +89,18 @@ export const WEEKDAYS: Record<string, number> = {
   thu: 4, thur: 4, thurs: 4, thursday: 4,
   fri: 5, friday: 5,
   sat: 6, saturday: 6,
+  // French (full names and plurals; no short forms: "mar", "sam", "dim" clash with English)
+  dimanche: 0, dimanches: 0, lundi: 1, lundis: 1, mardi: 2, mardis: 2, mercredi: 3, mercredis: 3,
+  jeudi: 4, jeudis: 4, vendredi: 5, vendredis: 5, samedi: 6, samedis: 6,
 };
 
 export const MONTHS: Record<string, number> = {
   jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5,
   jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9,
   oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  // French
+  janvier: 1, janv: 1, 'février': 2, fevrier: 2, 'févr': 2, fevr: 2, mars: 3, avril: 4, avr: 4, mai: 5, juin: 6,
+  juillet: 7, juil: 7, 'août': 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, 'décembre': 12, decembre: 12, 'déc': 12,
 };
 
 /** Parts of the day and the time they stand for, in minutes. */
@@ -103,6 +109,11 @@ export const PARTS_OF_DAY: Record<string, number> = {
   afternoon: 12 * 60,
   evening: 19 * 60,
   night: 22 * 60,
+  matin: 9 * 60,
+  'après-midi': 12 * 60,
+  'apres-midi': 12 * 60,
+  soir: 19 * 60,
+  nuit: 22 * 60,
 };
 
 const alt = (words: Record<string, number>) =>
@@ -115,12 +126,13 @@ export const RX = {
   weekday: `(?:${alt(WEEKDAYS)})`,
   month: `(?:${alt(MONTHS)})`,
   end: '(?![\\p{L}\\p{N}])',
-  count: '(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)',
+  count: '(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)',
 };
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
   seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12,
 };
 
 export function countValue(s: string): number {
@@ -151,10 +163,22 @@ const timeRx = sticky(
   `(?:(noon|midday)|(midnight)|(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|a|p)|(\\d{1,2}):(\\d{2}))${E}`,
 );
 const bareHourRx = sticky(`(\\d{1,2})${E}`);
+const frenchTimeRx = sticky(`(\\d{1,2})\\s?h\\s?(\\d{2})?${E}`);
+const frenchNoonRx = sticky(`(midi|minuit)${E}`);
 const partOfDayRx = sticky(`(${alt(PARTS_OF_DAY)})${E}`);
 
 /** A clock time: "5pm", "4:30 pm", "16:00", "noon", "midnight", and after "at" a bare hour. */
 export function matchTime(s: string, pos: number, afterAt = false): Hit<number> | null {
+  const fr = matchAt(frenchTimeRx, s, pos);
+  if (fr) {
+    const h = Number(fr[1]);
+    const min = fr[2] ? Number(fr[2]) : 0;
+    return h > 23 || min > 59 ? null : { end: frenchTimeRx.lastIndex, value: h * 60 + min };
+  }
+  if (afterAt) {
+    const n = matchAt(frenchNoonRx, s, pos);
+    if (n) return { end: frenchNoonRx.lastIndex, value: n[1].toLowerCase() === 'midi' ? 12 * 60 : 0 };
+  }
   let m = matchAt(timeRx, s, pos);
   if (m) {
     if (m[1]) return { end: timeRx.lastIndex, value: 12 * 60 };
@@ -181,7 +205,7 @@ export function matchTime(s: string, pos: number, afterAt = false): Hit<number> 
 
 /** A time, optionally introduced by "at" / "@", or a part of the day. */
 function matchTimePhrase(s: string, pos: number): Hit<number> | null {
-  const at = matchAt(sticky(`(?:at\\s+|@\\s*)`), s, pos);
+  const at = matchAt(sticky(`(?:at\\s+|à\\s+|a\\s+(?=\\d)|@\\s*)`), s, pos);
   if (at) return matchTime(s, pos + at[0].length, true);
   const part = matchAt(partOfDayRx, s, pos);
   if (part) return { end: partOfDayRx.lastIndex, value: PARTS_OF_DAY[part[1].toLowerCase()] };
@@ -189,6 +213,13 @@ function matchTimePhrase(s: string, pos: number): Hit<number> | null {
 }
 
 const unitRx = `(days?|d|weeks?|wks?|w|months?|mos?|years?|yrs?|y)`;
+
+const frenchUnitRx = `(jours?|j|semaines?|sem|mois|ans?|années?|annees?)`;
+/** French unit → the English initial addUnit reads. */
+const frenchUnit = (u: string) => {
+  const x = u.toLowerCase();
+  return x.startsWith('j') ? 'd' : x.startsWith('s') ? 'w' : x === 'mois' ? 'm' : 'y';
+};
 
 function addUnit(days: number, n: number, unit: string): number {
   const u = unit.toLowerCase();
@@ -252,7 +283,7 @@ const rule = (src: string, read: (m: RegExpExecArray, c: Ctx) => number | null):
   };
 };
 
-const ord = '(\\d{1,2})(?:st|nd|rd|th)?';
+const ord = '(\\d{1,2})(?:st|nd|rd|th|er)?';
 const ordRequired = '(\\d{1,2})(?:st|nd|rd|th)';
 const W = RX.weekday;
 const M = RX.month;
@@ -261,6 +292,44 @@ const DATE_RULES: DateRule[] = [
   rule('(?:today|tod)', (_, c) => c.today),
   rule('(?:tomorrow|tmrw?|tom)', (_, c) => c.today + 1),
   rule('yesterday', (_, c) => c.today - 1),
+  // French
+  rule("(?:aujourd['’]hui|auj)", (_, c) => c.today),
+  rule('demain', (_, c) => c.today + 1),
+  rule('apr[eè]s[-\\s]demain', (_, c) => c.today + 2),
+  rule('hier', (_, c) => c.today - 1),
+  rule('avant[-\\s]hier', (_, c) => c.today - 2),
+  rule('(?:la\\s+)?semaine\\s+prochaine', (_, c) => startOfWeek(c.today, c.weekStart) + 7 + ((c.nextWeekDay - c.weekStart + 7) % 7)),
+  rule('(?:le\\s+)?mois\\s+prochain', (_, c) => {
+    const { y, m } = fromDays(addMonths(c.today, 1));
+    return toDays(y, m, 1);
+  }),
+  rule("(?:l['’]\\s*)?(?:ann[ée]e\\s+prochaine|an\\s+prochain)", (_, c) => toDays(fromDays(c.today).y + 1, 1, 1)),
+  rule('(?:ce\\s+)?week[-\\s]?end', (_, c) => (weekday(c.today) === 0 ? c.today : nextWeekday(c.today, 6))),
+  rule('(?:le\\s+)?week[-\\s]?end\\s+prochain', (_, c) => {
+    const wd = weekday(c.today);
+    return wd === 0 ? c.today + 6 : nextWeekday(c.today, 6) + 7;
+  }),
+  rule(`(${W})\\s+prochain`, (m, c) => {
+    const wd = WEEKDAYS[m[1].toLowerCase()];
+    return startOfWeek(c.today, c.weekStart) + 7 + ((wd - c.weekStart + 7) % 7);
+  }),
+  rule(`ce\\s+(${W})`, (m, c) => nextWeekday(c.today, WEEKDAYS[m[1].toLowerCase()])),
+  rule(`dans\\s+(${RX.count})\\s*${frenchUnitRx}`, (m, c) => addUnit(c.today, countValue(m[1]), frenchUnit(m[2]))),
+  rule('fin\\s+(?:du\\s+)?mois', (_, c) => {
+    const { y, m } = fromDays(c.today);
+    return toDays(y, m, daysInMonth(y, m));
+  }),
+  rule('fin\\s+(?:de\\s+(?:la\\s+)?)?semaine', (_, c) => startOfWeek(c.today, c.weekStart) + 6),
+  rule(`mi[-\\s](${RX.month})`, (m, c) => upcoming(c, MONTHS[m[1].toLowerCase()], 15)),
+  rule('le\\s+(\\d{1,2})(?:er)?', (m, c) => {
+    const d = +m[1];
+    for (let i = 0; i < 12; i++) {
+      const { y, m: mo } = fromDays(addMonths(c.today, i));
+      const v = validDate(y, mo, d);
+      if (v !== null && v >= c.today) return v;
+    }
+    return null;
+  }),
   // ISO and numeric dates
   rule('(\\d{4})-(\\d{1,2})-(\\d{1,2})', (m) => validDate(+m[1], +m[2], +m[3])),
   rule('(\\d{1,2})/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?', (m, c) => {
@@ -305,7 +374,7 @@ const DATE_RULES: DateRule[] = [
     const mo = MONTHS[m[1].toLowerCase()];
     return m[3] ? validDate(+m[3], mo, +m[2]) : upcoming(c, mo, +m[2]);
   }),
-  rule(`${ord}\\s+(?:of\\s+)?(${M})\\.?(?:,?\\s+(\\d{4}))?`, (m, c) => {
+  rule(`(?:le\\s+)?${ord}\\s+(?:of\\s+)?(${M})\\.?(?:,?\\s+(\\d{4}))?`, (m, c) => {
     const mo = MONTHS[m[2].toLowerCase()];
     return m[3] ? validDate(+m[3], mo, +m[1]) : upcoming(c, mo, +m[1]);
   }),
@@ -346,10 +415,10 @@ export function matchDate(s: string, pos: number, context: DateContext | Ctx): H
   return matchPlainDate(s, pos, c);
 }
 
-const noneRx = sticky(`(?:no\\s+date|no\\s+due\\s+date|someday)${E}`);
-const todayPartRx = sticky(`(?:(tonight)|this\\s+(${alt(PARTS_OF_DAY)}))${E}`);
-const inTimeRx = sticky(`in\\s+(${RX.count})\\s*(hours?|hrs?|h|minutes?|mins?|m)${E}`);
-const gapRx = sticky(`\\s+(?:on\\s+)?`);
+const noneRx = sticky(`(?:no\\s+date|no\\s+due\\s+date|someday|pas\\s+de\\s+date|sans\\s+date)${E}`);
+const todayPartRx = sticky(`(?:(tonight)|(?:this|ce|cet|cette)\\s+(${alt(PARTS_OF_DAY)}))${E}`);
+const inTimeRx = sticky(`(?:in|dans)\\s+(${RX.count})\\s*(hours?|hrs?|heures?|h|minutes?|mins?|min|m)${E}`);
+const gapRx = sticky(`\\s+(?:on\\s+|le\\s+)?`);
 
 /** A full date phrase at `pos`: a date and/or a time, "no date", "in 2 hours"… */
 export function matchDateTime(s: string, pos: number, context: DateContext): Hit<DateValue> | null {
