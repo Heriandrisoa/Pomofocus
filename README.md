@@ -57,14 +57,21 @@ L'app ajoute :
   - `Ctrl+Alt+Espace` : démarrer / pause
   - `Ctrl+Alt+W` : afficher / masquer les widgets
   - `Ctrl+Alt+P` : ouvrir la fenêtre principale
-- **Widgets flottants**, toujours au premier plan, déplaçables, aimantés aux bords de l'écran, position mémorisée :
+- **Widgets de bureau** : posés sur le bureau, sous les fenêtres (visibles bureau dégagé ou après `Win+D`),
+  déplaçables, aimantés aux bords de l'écran, position mémorisée :
   - *Mini timer* : étape, temps restant, boutons au survol
   - *Progress ring* : anneau de progression ; un clic démarre ou met en pause
   - *Tasks* : tâches à cocher, tâche active
   - *Today's stats* : temps et pomodoros du jour, série de jours, 7 derniers jours
   - *Focus bar* : fine barre de progression en haut de l'écran, que les clics traversent
 
-  Un clic droit sur un widget ouvre son menu : opacité, verrouiller la position, toujours au premier plan, fermer.
+  Un clic droit sur un widget ouvre son menu : opacité, verrouiller la position, « Keep above windows »
+  (pour le garder au-dessus des fenêtres), fermer.
+- **Mini pill** : petite capsule (point d'étape + temps restant) toujours visible au-dessus des fenêtres,
+  masquée quand une app est en plein écran. Clic : démarrer / pause ; double-clic : ouvrir Pomofocus.
+- **Rétablir un widget fermé** : clic droit sur l'icône de la zone de notification > Widgets, bouton
+  « Widgets » de la fenêtre principale, ou Réglages > Bureau > Widgets. `Show all` les rouvre tous,
+  `Reset positions` les replace.
 - **Lancement avec Windows** et **adresse du serveur** : Réglages > section Bureau.
 
 Fichiers locaux : préférences dans `%APPDATA%\Pomofocus\desktop.json`, sons et journal dans `%LOCALAPPDATA%\Pomofocus\`.
