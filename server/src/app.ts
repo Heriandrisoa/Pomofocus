@@ -312,7 +312,21 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   });
 
   // ---------- Tasks app ----------
-  registerTasksRoutes(app, createTasksStore(db, { now }), changed);
+  const tasksStore = createTasksStore(db, { now });
+  registerTasksRoutes(app, tasksStore, changed);
+
+  // Reminders: checked every 15 s; open pages show them as notifications.
+  const reminderTimer = setInterval(() => {
+    try {
+      const fired = tasksStore.fireReminders();
+      for (const f of fired) hub.emit('reminder', f);
+      if (fired.length) changed('tasks');
+    } catch (err) {
+      app.log.error(err);
+    }
+  }, 15_000);
+  reminderTimer.unref();
+  app.addHook('onClose', async () => clearInterval(reminderTimer));
 
   // ---------- backup ----------
   app.get('/api/backup', async (_req, reply) => {

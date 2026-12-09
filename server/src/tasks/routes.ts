@@ -111,6 +111,11 @@ export function registerTasksRoutes(app: FastifyInstance, t: TasksStore, changed
     changed('tasks', 'completed');
     return task;
   });
+  app.post<Id & { Body: Body }>('/api/t/tasks/:id/snooze', async (req) => {
+    const task = t.tasks.snooze(num(req.params.id), req.body?.minutes ?? 10);
+    changed('tasks');
+    return task;
+  });
   app.post<{ Body: Body }>('/api/t/tasks/reorder', async (req) => {
     t.tasks.reorder(req.body ?? {});
     changed('tasks');

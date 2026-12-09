@@ -71,7 +71,34 @@ export interface TTask {
   createdAt: number;
   updatedAt: number;
   pomodoros: { est: number; done: number };
+  reminders: TReminder[];
 }
+
+/**
+ * A reminder: at a set moment (absolute), some minutes before the task's time (relative), or
+ * on a recurring schedule (recurring; `at` is its next firing).
+ */
+export interface TReminder {
+  id: number;
+  type: 'absolute' | 'relative' | 'recurring';
+  /** "YYYY-MM-DDTHH:MM", local time. */
+  at: string | null;
+  minutesBefore: number | null;
+  /** The typed schedule of a recurring reminder ("every sat 9am"). */
+  string: string | null;
+}
+
+/** A reminder that just went off. */
+export interface FiredReminder {
+  reminderId: number;
+  taskId: number;
+  content: string;
+  due: TaskDue | null;
+  at: number;
+}
+
+/** Reminders missed by more than this (server asleep) are skipped, not fired late. */
+export const REMINDER_GRACE_MS = 15 * 60_000;
 
 type Row = Record<string, any>;
 
@@ -150,7 +177,27 @@ const toLabel = (r: Row): Label => ({
   isFavorite: !!r.is_favorite,
 });
 
-const toTask = (r: Row, labels: string[]): TTask => ({
+const toReminder = (r: Row): TReminder => ({
+  id: r.id,
+  type: r.type,
+  at: r.at,
+  minutesBefore: r.minutes_before,
+  string: r.rule ? (JSON.parse(r.rule) as { string: string }).string : null,
+});
+
+/** Milliseconds for a local "YYYY-MM-DD" + "HH:MM". */
+const instant = (date: string, time: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm).getTime();
+};
+const localStamp = (ms: number) => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+const toTask = (r: Row, labels: string[], reminders: TReminder[] = []): TTask => ({
   id: r.id,
   content: r.title,
   description: r.note,
@@ -172,6 +219,7 @@ const toTask = (r: Row, labels: string[]): TTask => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   pomodoros: { est: r.est, done: r.act },
+  reminders,
 });
 
 // ---------------------------------------------------------------- store
@@ -560,9 +608,53 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
     for (const l of ids) ins.run(tid, l);
   }
 
+  const remindersOf = (tid: number) =>
+    all('SELECT * FROM reminders WHERE task_id = ? ORDER BY id', tid).map(toReminder);
+
+  interface ReminderValues { type: TReminder['type']; at: string | null; minutes_before: number | null; rule: string | null }
+
+  /** One reminder from the API: {type:'absolute',date,time} | {type:'relative',minutesBefore} | {type:'recurring',string}. */
+  function reminderFrom(v: unknown): ReminderValues {
+    if (!v || typeof v !== 'object') throw new ValidationError('A reminder must be an object');
+    const r = v as Row;
+    const type = oneOf(r.type, 'reminder type', ['absolute', 'relative', 'recurring'] as const);
+    if (type === 'relative') {
+      return { type, at: null, minutes_before: int(r.minutesBefore, 'minutesBefore', 0, 7 * 24 * 60), rule: null };
+    }
+    if (type === 'absolute') {
+      return { type, at: `${isoDate(r.date, 'reminder date')}T${clock(r.time, 'reminder time')}`, minutes_before: null, rule: null };
+    }
+    const str = text(r.string, 'reminder', { required: true, max: 150 });
+    const rec = parseRecurrence(str, dateCtx());
+    if (!rec) throw new ValidationError(`Unknown repeating reminder "${str}"`);
+    if (!rec.first.time) throw new ValidationError('A repeating reminder needs a time ("every sat 9am")');
+    return { type, at: `${rec.first.date}T${rec.first.time}`, minutes_before: null, rule: JSON.stringify({ string: str, rule: rec.rule }) };
+  }
+
+  /** Replaces a task's reminders; the ones left unchanged keep their state (no second firing). */
+  function setReminders(tid: number, list: ReminderValues[]) {
+    const current = all('SELECT * FROM reminders WHERE task_id = ?', tid);
+    const same = (a: Row, b: ReminderValues) => a.type === b.type && a.at === b.at && a.minutes_before === b.minutes_before
+      && (a.type !== 'recurring' || (JSON.parse(a.rule).string as string) === (JSON.parse(b.rule!).string as string));
+    const kept = new Set<number>();
+    const ins = db.prepare('INSERT INTO reminders (task_id, type, at, minutes_before, rule, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const r of list) {
+      const old = current.find((c) => !kept.has(c.id) && same(c, r));
+      if (old) kept.add(old.id);
+      else ins.run(tid, r.type, r.at, r.minutes_before, r.rule, now());
+    }
+    for (const c of current) if (!kept.has(c.id)) db.prepare('DELETE FROM reminders WHERE id = ?').run(c.id);
+  }
+
+  const reminderList = (v: unknown): ReminderValues[] => {
+    if (!Array.isArray(v)) throw new ValidationError('reminders must be a list');
+    if (v.length > 20) throw new ValidationError('20 reminders per task at most');
+    return v.map(reminderFrom);
+  };
+
   const tasks = {
     get(tid: number): TTask {
-      return toTask(taskRow(tid), labelsOf(tid));
+      return toTask(taskRow(tid), labelsOf(tid), remindersOf(tid));
     },
     /**
      * Open tasks, plus checked sub-tasks of open parents (for "1/3" counts and "show
@@ -581,7 +673,13 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
         list.push(r.name);
         byTask.set(r.task_id, list);
       }
-      return rows.map((r) => toTask(r, byTask.get(r.id) ?? []));
+      const rems = new Map<number, TReminder[]>();
+      for (const r of all('SELECT * FROM reminders ORDER BY id')) {
+        const list = rems.get(r.task_id) ?? [];
+        list.push(toReminder(r));
+        rems.set(r.task_id, list);
+      }
+      return rows.map((r) => toTask(r, byTask.get(r.id) ?? [], rems.get(r.id) ?? []));
     },
 
     create(input: Row): TTask {
@@ -595,6 +693,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       const est = input.pomodorosEst === undefined ? 0 : int(input.pomodorosEst, 'pomodorosEst', 0, 999);
       const { projectId, sectionId, parentId } = placement(input);
       const ids = input.labels === undefined ? [] : labelIds(input.labels);
+      const rems = input.reminders === undefined ? [] : reminderList(input.reminders);
       const at = now();
 
       return tx(db, () => {
@@ -622,6 +721,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
           );
         const tid = Number(r.lastInsertRowid);
         setLabels(tid, ids);
+        setReminders(tid, rems);
         log('added', 'task', tid, { content });
         return tasks.get(tid);
       });
@@ -656,6 +756,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       const moving = ['projectId', 'sectionId', 'parentId'].some((k) => k in patch);
       const place = moving ? placement(patch, cur) : null;
       const ids = patch.labels === undefined ? null : labelIds(patch.labels);
+      const rems = patch.reminders === undefined ? null : reminderList(patch.reminders);
 
       return tx(db, () => {
         if (place && (place.projectId !== cur.project_id || place.sectionId !== cur.section_id || place.parentId !== cur.parent_id)) {
@@ -669,6 +770,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
           }
           log('moved', 'task', tid, { projectId: place.projectId });
         }
+        if (rems) setReminders(tid, rems);
         const keys = Object.keys(sets);
         if (keys.length || ids) {
           sets.updated_at = now();
@@ -741,6 +843,15 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       });
     },
 
+    /** "Remind me again in N minutes": a one-off reminder from now. */
+    snooze(tid: number, minutes: unknown = 10): TTask {
+      taskRow(tid);
+      const m = int(minutes, 'minutes', 1, 24 * 60);
+      db.prepare("INSERT INTO reminders (task_id, type, at, created_at) VALUES (?, 'absolute', ?, ?)")
+        .run(tid, localStamp(Math.ceil((now() + m * 60_000) / 60_000) * 60_000), now());
+      return tasks.get(tid);
+    },
+
     /** Sets the order of sibling tasks: `position` (project order) or `dayOrder` (Today/Upcoming). */
     reorder(input: Row) {
       const ids = idList(input.ids);
@@ -752,11 +863,54 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
     },
   };
 
+  /**
+   * Fires the reminders whose moment has come, once each (a relative one again when its task
+   * moves to a later date). Recurring ones move on to their next firing. Open tasks only.
+   */
+  function fireReminders(): FiredReminder[] {
+    const t = now();
+    const fired: FiredReminder[] = [];
+    const rows = all(
+      `SELECT r.*, k.title, k.due_date, k.due_time, k.due_string, k.due_rule FROM reminders r
+       JOIN tasks k ON k.id = r.task_id WHERE k.done = 0`,
+    );
+    tx(db, () => {
+      for (const r of rows) {
+        const when = r.type === 'relative'
+          ? (r.due_date && r.due_time ? instant(r.due_date, r.due_time) - r.minutes_before * 60_000 : null)
+          : r.at ? instant(...(r.at.split('T') as [string, string])) : null;
+        if (when === null || when > t || (r.fired_at !== null && r.fired_at >= when)) continue;
+        let nextAt: string | null = r.at;
+        if (r.type === 'recurring') {
+          const { rule } = JSON.parse(r.rule) as { rule: Recurrence };
+          let cur = { date: r.at.slice(0, 10), time: r.at.slice(11) as string | null };
+          // Skip any firings missed while asleep: the next one is in the future.
+          for (let i = 0; i < 1000 && cur && instant(cur.date, cur.time ?? '00:00') <= t; i++) {
+            cur = nextDue(rule, cur, new Date(t)) as typeof cur;
+          }
+          nextAt = cur ? `${cur.date}T${cur.time ?? r.at.slice(11)}` : null;
+        }
+        db.prepare('UPDATE reminders SET fired_at = ?, at = ? WHERE id = ?').run(t, nextAt, r.id);
+        if (t - when <= REMINDER_GRACE_MS) {
+          fired.push({
+            reminderId: r.id,
+            taskId: r.task_id,
+            content: r.title,
+            due: r.due_date ? { date: r.due_date, time: r.due_time, string: r.due_string ?? r.due_date, isRecurring: !!r.due_rule } : null,
+            at: when,
+          });
+        }
+      }
+    });
+    return fired;
+  }
+
   return {
     projects,
     sections,
     labels,
     tasks,
+    fireReminders,
     inboxId,
     today: () => formatDays(todayDays(new Date(now()))),
   };

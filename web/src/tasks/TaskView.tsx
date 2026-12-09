@@ -9,11 +9,12 @@ import { Popover, MenuItem } from './Popover';
 import { Scheduler } from './Scheduler';
 import { Stepper } from './controls';
 import { Editor } from './Editor';
+import { ReminderPicker, reminderLabel, toInput } from './reminders';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
 import { renderBlocks, renderInline } from './markdown';
 import {
-  IconCalendar, IconChevronDown, IconClose, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconMore, IconRepeat,
+  IconAlarm, IconCalendar, IconChevronDown, IconClose, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconMore, IconRepeat,
   IconSubtasks, IconTrash, IconArrowUp, IconTomato,
 } from './icons';
 
@@ -21,7 +22,7 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
   const s = useTasks();
   const task = s.tasks.find((t) => t.id === id);
   const [editing, setEditing] = useState<'none' | 'title' | 'desc'>('none');
-  const [menu, setMenu] = useState<null | 'project' | 'date' | 'deadline' | 'priority' | 'labels' | 'more'>(null);
+  const [menu, setMenu] = useState<null | 'project' | 'date' | 'deadline' | 'priority' | 'labels' | 'more' | 'reminders'>(null);
   const anchors = useRef<Record<string, HTMLElement | null>>({});
   const close = () => s.openTask(null);
 
@@ -139,6 +140,13 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
                 )) : <><IconLabel size={16} /> Add labels</>}
               </button>
             </Field>
+            <Field label="Reminders">
+              <button type="button" className={`side-btn side-reminders ${task.reminders.length ? '' : 'muted'}`} ref={anchor('reminders')} onClick={() => setMenu('reminders')}>
+                {task.reminders.length ? task.reminders.map((r) => (
+                  <span key={r.id} className="reminder-pill"><IconAlarm size={13} /> {reminderLabel(toInput(r), today)}</span>
+                )) : <><IconAlarm size={16} /> Add reminder</>}
+              </button>
+            </Field>
             <Field label="Pomodoros">
               <div className="side-pomo">
                 <IconTomato size={16} />
@@ -177,6 +185,18 @@ export function TaskView({ id, siblings }: { id: number; siblings: number[] }) {
         {menu === 'labels' && (
           <Popover anchor={anchors.current.labels} onClose={closeMenu} width={240}>
             <LabelPicker value={task.labels} onChange={(l) => set({ labels: l }, { labels: l })} />
+          </Popover>
+        )}
+        {menu === 'reminders' && (
+          <Popover anchor={anchors.current.reminders} onClose={closeMenu} width={280}>
+            <ReminderPicker value={task.reminders.map(toInput)} due={task.due}
+              onChange={(v) => set({ reminders: v }, {
+                reminders: v.map((r, i) => ({
+                  id: task.reminders.find((x) => JSON.stringify(toInput(x)) === JSON.stringify(r))?.id ?? -1 - i,
+                  type: r.type, at: r.type === 'absolute' ? `${r.date}T${r.time}` : null,
+                  minutesBefore: r.type === 'relative' ? r.minutesBefore : null, string: r.type === 'recurring' ? r.string : null,
+                })),
+              })} />
           </Popover>
         )}
         {menu === 'more' && (

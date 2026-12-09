@@ -663,6 +663,50 @@ mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break:
 .toast-close { color: #bbb; }
 .toast-close:hover { background: rgba(255, 255, 255, .12) !important; color: #fff !important; }
 
+/* ---------------------------------------------------------------- reminders */
+
+.reminders { padding: 4px 0 8px; }
+.reminders-head { padding: 6px 12px 4px; font-weight: 600; font-size: 13px; }
+.reminders-empty { margin: 0; padding: 2px 12px 8px; color: var(--text-soft); font-size: 13px; }
+.reminder-list { list-style: none; margin: 0; padding: 0 4px 6px; }
+.reminder-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 8px; border-radius: 6px; font-size: 13px; color: var(--text); }
+.reminder-item > svg { color: var(--text-soft); flex: none; }
+.reminder-item:hover { background: var(--hover); }
+.reminder-item .icon-btn { width: 24px; height: 24px; opacity: 0; transition: opacity .12s; }
+.reminder-item:hover .icon-btn, .reminder-item .icon-btn:focus-visible { opacity: 1; }
+.reminder-item.is-idle .reminder-text { color: var(--text-soft); text-decoration: line-through dotted; }
+.reminder-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reminder-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0 12px 10px; padding: 2px; border-radius: 8px; background: var(--hover); }
+.reminder-tabs button { height: 28px; border-radius: 6px; font-size: 13px; color: var(--text-soft); transition: background .15s, color .15s, box-shadow .15s; }
+.reminder-tabs button:hover { color: var(--text); }
+.reminder-tabs button.on { background: var(--popover); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.reminder-form { display: grid; gap: 10px; padding: 0 12px; }
+.reminder-form .month { padding: 0; }
+.reminder-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: center; gap: 8px; }
+.reminder-when { font-size: 13px; font-weight: 600; }
+.reminder-time { min-width: 0; }
+.btn.block { width: 100%; justify-content: center; }
+.reminders-tip { margin: 10px 12px 0; }
+.reminders-tip code { font-size: 11px; padding: 0 3px; border-radius: 4px; background: var(--hover); }
+.reminder-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.side-reminders { flex-wrap: wrap; row-gap: 2px; column-gap: 10px; }
+.meta.reminder { color: var(--text-soft); }
+
+.alerts { position: fixed; top: 16px; right: 16px; z-index: 210; display: grid; gap: 10px; width: 340px; }
+.alert {
+  position: relative; display: flex; gap: 12px; padding: 14px 36px 14px 14px; border-radius: 12px;
+  background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.alert-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: var(--send, var(--accent)); background: color-mix(in srgb, var(--send, var(--accent)) 14%, transparent); }
+.alert-icon svg { animation: ring 1.2s ease-in-out 2; transform-origin: 50% 20%; }
+@keyframes ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } 75% { transform: rotate(0); } }
+.alert-body { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.alert-title { text-align: left; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-title:hover { text-decoration: underline; }
+.alert-meta { font-size: 12px; color: var(--text-soft); }
+.alert-actions { display: flex; gap: 6px; margin-top: 8px; }
+.alert-close { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

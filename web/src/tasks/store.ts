@@ -2,7 +2,7 @@
 // server, then reconciled with its answer — or rolled back with an error toast.
 
 import { create } from 'zustand';
-import { api, type Label, type Project, type Section, type State, type Task, type TaskInput } from './api';
+import { api, type FiredReminder, type Label, type Project, type Section, type State, type Task, type TaskInput } from './api';
 
 export type Route =
   | { view: 'inbox' }
@@ -33,6 +33,10 @@ interface Store extends Data {
   quickAdd: boolean;
   sidebarOpen: boolean;
   toasts: Toast[];
+  /** Reminders that went off, until dismissed. */
+  alerts: FiredReminder[];
+  dismissAlert(reminderId: number): void;
+  snoozeTask(id: number, minutes?: number): Promise<void>;
   /** Ids of tasks just completed: rows play their exit animation. */
   completing: number[];
   /** Keyboard focus in the current list. */
@@ -160,6 +164,17 @@ export const useTasks = create<Store>((set, get) => {
     quickAdd: false,
     sidebarOpen: localStorage.getItem('tasks.sidebar') !== 'closed',
     toasts: [],
+    alerts: [],
+    dismissAlert: (rid) => set((s) => ({ alerts: s.alerts.filter((a) => a.reminderId !== rid) })),
+    async snoozeTask(id, minutes = 10) {
+      try {
+        await api.snoozeTask(id, minutes);
+        get().toast({ text: `Reminder in ${minutes} min` });
+        void refresh();
+      } catch (e) {
+        get().toast({ text: (e as Error).message, error: true });
+      }
+    },
     completing: [],
     focusedId: null,
     kbFocus: false,
@@ -179,6 +194,11 @@ export const useTasks = create<Store>((set, get) => {
       es.addEventListener('change', (e) => {
         const { topics } = JSON.parse((e as MessageEvent).data) as { topics: string[] };
         if (topics.some((t) => ['tasks', 'projects', 'sections', 'labels', 'completed'].includes(t))) void refresh();
+      });
+      es.addEventListener('reminder', (e) => {
+        const f = JSON.parse((e as MessageEvent).data) as FiredReminder;
+        set((s) => ({ alerts: [...s.alerts.filter((a) => a.reminderId !== f.reminderId), f].slice(-4) }));
+        notify(f, get);
       });
       window.addEventListener('hashchange', () => set({ route: hashToRoute(location.hash) }));
       // The date changes at midnight: "today" moves on.
@@ -221,6 +241,7 @@ export const useTasks = create<Store>((set, get) => {
         durationMinutes: input.durationMinutes ?? null, labels: input.labels ?? [],
         position, dayOrder, collapsed: false, checked: false,
         completedAt: null, createdAt: now, updatedAt: now, pomodoros: { est: input.pomodorosEst ?? 0, done: 0 },
+        reminders: [],
         ...preview,
       };
       return mutate(
@@ -349,3 +370,19 @@ export const useTasks = create<Store>((set, get) => {
 // ---------------------------------------------------------------- selectors
 
 export const inboxOf = (s: { projects: Project[] }) => s.projects.find((p) => p.isInbox);
+
+/** A system notification when the page is in the background (the in-page card is enough otherwise). */
+function notify(f: FiredReminder, get: () => Store) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
+  const n = new Notification(f.content, {
+    body: f.due?.time ? `Due ${f.due.time}` : 'Reminder',
+    tag: `reminder-${f.reminderId}`, // one per reminder, even with several tabs open
+    icon: '/tasks-icon.svg',
+  });
+  n.onclick = () => {
+    window.focus();
+    get().openTask(f.taskId);
+    get().dismissAlert(f.reminderId);
+    n.close();
+  };
+}

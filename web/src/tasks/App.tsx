@@ -8,7 +8,8 @@ import { LabelView, ProjectView, TodayView, UpcomingView } from './views';
 import { TaskView } from './TaskView';
 import { Editor } from './Editor';
 import { confirmDelete } from './TaskList';
-import { IconClose } from './icons';
+import { IconAlarm, IconClose } from './icons';
+import { formatTime } from './format';
 
 export function App() {
   const s = useTasks();
@@ -55,6 +56,7 @@ export function App() {
       <AnimatePresence>{s.quickAdd && <QuickAdd key="qa" />}</AnimatePresence>
       {s.openTaskId !== null && <TaskView id={s.openTaskId} siblings={visibleIds()} />}
       <Toasts />
+      <ReminderAlerts />
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
     </div>
   );
@@ -98,6 +100,34 @@ function Toasts() {
               <button type="button" className="toast-action" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>
             )}
             <button type="button" className="icon-btn toast-close" aria-label="Dismiss" onClick={() => dismiss(t.id)}><IconClose size={16} /></button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Reminders going off: a card each, top right, until completed, snoozed or dismissed. */
+function ReminderAlerts() {
+  const alerts = useTasks((s) => s.alerts);
+  const s = useTasks.getState();
+  return (
+    <div className="alerts" aria-live="assertive">
+      <AnimatePresence>
+        {alerts.map((a) => (
+          <motion.div key={a.reminderId} className="alert" layout role="alert"
+            initial={{ opacity: 0, x: 24, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 24 }}
+            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+            <span className="alert-icon"><IconAlarm size={18} /></span>
+            <div className="alert-body">
+              <button type="button" className="alert-title" onClick={() => { s.openTask(a.taskId); s.dismissAlert(a.reminderId); }}>{a.content}</button>
+              <span className="alert-meta">Reminder{a.due?.time ? ` · due ${formatTime(a.due.time)}` : ''}</span>
+              <div className="alert-actions">
+                <button type="button" className="btn small" onClick={() => { void s.completeTask(a.taskId); s.dismissAlert(a.reminderId); }}>Complete</button>
+                <button type="button" className="btn small ghost" onClick={() => { void s.snoozeTask(a.taskId, 10); s.dismissAlert(a.reminderId); }}>Snooze 10 min</button>
+              </div>
+            </div>
+            <button type="button" className="icon-btn alert-close" aria-label="Dismiss" onClick={() => s.dismissAlert(a.reminderId)}><IconClose size={16} /></button>
           </motion.div>
         ))}
       </AnimatePresence>

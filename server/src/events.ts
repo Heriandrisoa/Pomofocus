@@ -25,6 +25,10 @@ export function createEventHub() {
       clients.add(res);
       res.on('close', () => clients.delete(res));
     },
+    /** A named event for every client ("reminder"). */
+    emit(event: string, data: unknown) {
+      for (const res of clients) send(res, event, data);
+    },
     broadcast(topics: string[]) {
       for (const res of clients) send(res, 'change', { topics });
     },

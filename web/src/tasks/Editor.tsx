@@ -3,13 +3,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { activeSigil, parseQuickAdd, type Token } from '../../../shared/quickadd';
-import type { Due, Task, TaskInput } from './api';
+import type { Due, Reminder, ReminderInput, Task, TaskInput } from './api';
+import { ReminderPicker, fromQuick, sameReminder, toInput } from './reminders';
 import { useTasks } from './store';
 import { Popover, MenuItem } from './Popover';
 import { Scheduler, type DuePick } from './Scheduler';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
-import { IconSend, IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat, IconPlus } from './icons';
+import { IconSend, IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat, IconPlus, IconAlarm } from './icons';
 
 export interface EditorDefaults {
   projectId?: number;
@@ -41,7 +42,17 @@ interface Explicit {
   projectId?: number;
   sectionId?: number | null;
   deadline?: string | null;
+  reminders?: ReminderInput[];
 }
+
+/** What the row shows until the server answers. */
+const previewReminders = (list: ReminderInput[]): Reminder[] =>
+  list.map((r, i) => ({
+    id: -1 - i, type: r.type,
+    at: r.type === 'absolute' ? `${r.date}T${r.time}` : null,
+    minutesBefore: r.type === 'relative' ? r.minutesBefore : null,
+    string: r.type === 'recurring' ? r.string : null,
+  }));
 
 /** Keeps "turned back into text" positions in step with edits made before them. */
 function shiftIgnored(ignored: number[], before: string, after: string): number[] {
@@ -62,11 +73,12 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
       ? {
           due: task.due ? { input: {}, due: task.due, durationMinutes: task.durationMinutes } : undefined,
           priority: task.priority, labels: task.labels, projectId: task.projectId, sectionId: task.sectionId, deadline: task.deadline,
+          reminders: task.reminders.map(toInput),
         }
       : {},
   );
   const [caret, setCaret] = useState(0);
-  const [menu, setMenu] = useState<null | 'more' | 'date' | 'deadline' | 'priority' | 'labels' | 'project'>(null);
+  const [menu, setMenu] = useState<null | 'more' | 'date' | 'deadline' | 'priority' | 'labels' | 'project' | 'reminders'>(null);
   // Only the name at first: the description waits behind "+" (or ↓), unless the task already has one.
   const [showDesc, setShowDesc] = useState(!!task?.description);
   const descRef = useRef<HTMLTextAreaElement>(null);
@@ -109,6 +121,8 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   const labels = [...new Set([...(explicit.labels ?? defaults.labels ?? []), ...parsed.labels])];
   const deadline = parsed.deadline ?? (explicit.deadline !== undefined ? explicit.deadline : task?.deadline ?? null);
   const duration = parsed.durationMinutes ?? explicit.due?.durationMinutes ?? (task ? task.durationMinutes : null);
+  const reminders = parsed.reminders.map(fromQuick).reduce<ReminderInput[]>(
+    (all, r) => (all.some((x) => sameReminder(x, r)) ? all : [...all, r]), [...(explicit.reminders ?? [])]);
   const content = parsed.content;
 
   // Autocomplete for # / @ % while typing.
@@ -199,7 +213,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     else if (explicit.due) Object.assign(input, explicit.due.input);
     else if (!task && defaults.due) Object.assign(input, { dueDate: defaults.due.date, dueTime: defaults.due.time });
     if (duration !== (task?.durationMinutes ?? null)) input.durationMinutes = duration;
-    const preview: Partial<Task> = { content: input.content, due, priority, labels, deadline, projectId: pid, sectionId: sid, durationMinutes: duration };
+    if (JSON.stringify(reminders) !== JSON.stringify(task?.reminders.map(toInput) ?? [])) input.reminders = reminders;
+    const preview: Partial<Task> = {
+      content: input.content, due, priority, labels, deadline, projectId: pid, sectionId: sid, durationMinutes: duration,
+      ...(input.reminders ? { reminders: previewReminders(reminders) } : {}),
+    };
 
     if (task) {
       // Only send what changed: a recurring date must not be overwritten by its own copy.
@@ -270,7 +288,8 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   };
 
   const today = s.today;
-  const close = () => setMenu(null);
+  // Closing a menu hands the keyboard back to the name (Enter adds, Esc cancels).
+  const close = () => { setMenu(null); inputRef.current?.focus(); };
   const chip = (key: string, node: ReactNode, opts: { active?: boolean; color?: string; onClear?: () => void; title?: string } = {}) => (
     <button
       type="button"
@@ -363,6 +382,10 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
           active: priority !== 1, color: priority !== 1 ? PRIORITY_COLOR[priority] : undefined, title: `${PRIORITY_NAME[priority]} — or type p1–p4 / !!1–!!4`,
           onClear: () => { removeTokens('priority'); setExplicit((x) => ({ ...x, priority: 1 })); },
         })}
+        {chip('reminders', <><IconAlarm size={16} />{reminders.length > 0 && <span>{reminders.length}</span>}</>, {
+          active: reminders.length > 0, title: 'Reminders — or type !30m, !tomorrow 9am',
+          onClear: () => { removeTokens('reminder'); setExplicit((x) => ({ ...x, reminders: [] })); },
+        })}
         {chip('labels', <><IconLabel size={16} />{labels.length > 0 && <span className="chip-text">{labels.join(', ')}</span>}</>, {
           active: labels.length > 0, title: 'Labels — or type @label',
           onClear: () => { removeTokens('label'); setExplicit((x) => ({ ...x, labels: [] })); },
@@ -411,6 +434,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
       {menu === 'priority' && (
         <Popover anchor={anchors.current.priority} onClose={close} width={200}>
           <PriorityMenu value={priority} onPick={(p) => { removeTokens('priority'); setExplicit((x) => ({ ...x, priority: p })); close(); inputRef.current?.focus(); }} />
+        </Popover>
+      )}
+      {menu === 'reminders' && (
+        <Popover anchor={anchors.current.reminders} onClose={close} width={280}>
+          <ReminderPicker value={reminders} due={due} onChange={(v) => { removeTokens('reminder'); setExplicit((x) => ({ ...x, reminders: v })); }} />
         </Popover>
       )}
       {menu === 'labels' && (

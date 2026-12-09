@@ -9,7 +9,7 @@ import { matchRecurrence, type Due, type Recurrence } from './recurrence.ts';
 export type Reminder =
   | { type: 'relative'; minutesBefore: number }
   | { type: 'absolute'; date: string; time: string }
-  | { type: 'recurring'; rule: Recurrence; first: Due };
+  | { type: 'recurring'; rule: Recurrence; first: Due; string: string };
 
 export type Token =
   | { kind: 'date'; start: number; end: number; text: string; value: Due | 'none' }
@@ -87,7 +87,7 @@ function parseReminder(s: string, pos: number, o: QuickAddOptions): { end: numbe
   }
   const rec = matchRecurrence(s, pos, o);
   if (rec) {
-    return { end: rec.end, reminder: { type: 'recurring', rule: rec.rule, first: rec.first } };
+    return { end: rec.end, reminder: { type: 'recurring', rule: rec.rule, first: rec.first, string: s.slice(pos, rec.end) } };
   }
   const rel = matchAt(reminderRelRx, s, pos);
   if (rel && (rel[1] || rel[2])) {
