@@ -63,6 +63,7 @@ public abstract class WidgetWindow : Window
         SourceInitialized += (_, _) =>
         {
             Native.AddExStyle(this, Native.WS_EX_TOOLWINDOW); // out of Alt+Tab
+            Native.OwnByDesktop(this); // survives "Show desktop"
             Native.TrackOwn(this);
         };
         Loaded += (_, _) => OnFirstShow();
