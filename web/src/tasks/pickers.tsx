@@ -6,7 +6,8 @@ import { CheckMark, useAutoFocus, useListNav } from './controls';
 import { IconCheck, IconFlag, IconHash, IconInbox, IconLabel, IconPlus } from './icons';
 import type { Project } from './api';
 
-export const PRIORITY_COLOR: Record<number, string> = { 4: '#d1453b', 3: '#eb8909', 2: '#246fe0', 1: 'var(--text-muted)' };
+/** Theme colours (CSS variables): brighter in the dark theme, as Todoist. */
+export const PRIORITY_COLOR: Record<number, string> = { 4: 'var(--p1)', 3: 'var(--p2)', 2: 'var(--p3)', 1: 'var(--p4)' };
 export const PRIORITY_NAME: Record<number, string> = { 4: 'Priority 1', 3: 'Priority 2', 2: 'Priority 3', 1: 'Priority 4' };
 
 /** Named colours for projects and labels (their hex values). */
