@@ -53,7 +53,7 @@
   --line: #3d3d3d;          /* measured */
   --line-strong: #474747;
   --border: #3d3d3d;        /* measured: chips */
-  --text: #e8e8e8;
+  --text: #ffffff;          /* measured: task names are pure white */
   --text-soft: #b5b5b5;
   --text-muted: #808080;    /* measured: placeholder */
   --popover: #282828;
