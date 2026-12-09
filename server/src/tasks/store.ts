@@ -564,9 +564,15 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
     get(tid: number): TTask {
       return toTask(taskRow(tid), labelsOf(tid));
     },
-    /** Open tasks (and, with `withChecked`, checked ones too). */
+    /**
+     * Open tasks, plus checked sub-tasks of open parents (for "1/3" counts and "show
+     * completed"); with `withChecked`, every task.
+     */
     list({ withChecked = false } = {}): TTask[] {
-      const rows = all(`SELECT * FROM tasks ${withChecked ? '' : 'WHERE done = 0'} ORDER BY project_id, position, id`);
+      const where = withChecked
+        ? ''
+        : 'WHERE t.done = 0 OR (t.parent_id IS NOT NULL AND EXISTS (SELECT 1 FROM tasks p WHERE p.id = t.parent_id AND p.done = 0))';
+      const rows = all(`SELECT t.* FROM tasks t ${where} ORDER BY t.project_id, t.position, t.id`);
       const byTask = new Map<number, string[]>();
       for (const r of all(
         'SELECT tl.task_id, l.name FROM task_labels tl JOIN labels l ON l.id = tl.label_id ORDER BY l.position, l.id',
@@ -628,7 +634,14 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       if ('description' in patch) sets.note = text(patch.description, 'description', { max: 16000 });
       if ('priority' in patch) sets.priority = int(patch.priority, 'priority', 1, 4);
       const due = dueFrom(patch);
-      if (due) Object.assign(sets, due);
+      if (due) {
+        Object.assign(sets, due);
+        // Rescheduling one occurrence of a recurring task keeps its rule.
+        if (patch.keepRecurrence === true && cur.due_rule && due.due_date && !('dueString' in patch)) {
+          sets.due_rule = cur.due_rule;
+          sets.due_string = cur.due_string;
+        }
+      }
       if ('dueTime' in patch && !('dueDate' in patch) && !('dueString' in patch)) {
         if (!cur.due_date) throw new ValidationError('Set a date before a time');
         sets.due_time = patch.dueTime === null ? null : clock(patch.dueTime, 'dueTime');
@@ -701,10 +714,24 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       });
     },
 
-    /** Reopens a checked task, and its checked parents so it shows up again. */
+    /**
+     * Reopens a checked task, and its checked parents so it shows up again. On an open
+     * recurring task it undoes the last completion: the previous date comes back.
+     */
     reopen(tid: number): TTask {
-      taskRow(tid);
+      const r = taskRow(tid);
       const at = now();
+      if (!r.done && r.due_rule) {
+        return tx(db, () => {
+          const last = one('SELECT id, due_date FROM completions WHERE task_id = ? ORDER BY id DESC LIMIT 1', tid);
+          if (last?.due_date) {
+            db.prepare('UPDATE tasks SET due_date = ?, updated_at = ? WHERE id = ?').run(last.due_date, at, tid);
+            db.prepare('DELETE FROM completions WHERE id = ?').run(last.id);
+            log('uncompleted', 'task', tid);
+          }
+          return tasks.get(tid);
+        });
+      }
       return tx(db, () => {
         for (let t: number | null = tid; t !== null; t = (one('SELECT parent_id FROM tasks WHERE id = ?', t)?.parent_id as number) ?? null) {
           const changed = db.prepare('UPDATE tasks SET done = 0, completed_at = NULL, updated_at = ? WHERE id = ? AND done = 1').run(at, t);

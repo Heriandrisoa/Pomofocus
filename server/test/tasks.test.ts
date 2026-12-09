@@ -154,6 +154,14 @@ test('completing checks the sub-tasks; reopening a sub-task reopens its parent',
   assert.equal((await ok('GET', `/api/t/tasks/${child.id}`)).checked, true);
   assert.deepEqual((await state()).tasks, []);
 
+  // A checked sub-task of an open parent stays in the state (for "1/2" counts).
+  const p2 = await ok('POST', '/api/t/tasks', { content: 'Groceries' });
+  const c2 = await ok('POST', '/api/t/tasks', { content: 'Milk', parentId: p2.id });
+  await ok('POST', `/api/t/tasks/${c2.id}/close`);
+  const st = (await state()).tasks;
+  assert.equal(st.find((t: any) => t.id === c2.id).checked, true);
+  await ok('DELETE', `/api/t/tasks/${p2.id}`);
+
   await ok('POST', `/api/t/tasks/${child.id}/reopen`);
   assert.deepEqual((await state()).tasks.map((t: any) => t.content).sort(), ['Pack', 'Trip']);
   await app.close();
@@ -221,5 +229,26 @@ test('explicit dates, times, deadlines and durations', async () => {
   assert.equal(u.due.time, null);
   assert.equal((await call('PATCH', `/api/t/tasks/${t.id}`, { dueTime: '25:00' })).status, 400);
   assert.equal((await call('PATCH', `/api/t/tasks/${t.id}`, { dueDate: '2026-13-01' })).status, 400);
+  await app.close();
+});
+
+test('rescheduling one occurrence keeps the repetition', async () => {
+  const { app, ok } = await setup();
+  const t = await ok('POST', '/api/t/tasks', { content: 'Review', dueString: 'every fri' });
+  const moved = await ok('PATCH', `/api/t/tasks/${t.id}`, { dueDate: '2026-12-12', keepRecurrence: true });
+  assert.deepEqual([moved.due.date, moved.due.isRecurring, moved.due.string], ['2026-12-12', true, 'every fri']);
+  const plain = await ok('PATCH', `/api/t/tasks/${t.id}`, { dueDate: '2026-12-13' });
+  assert.equal(plain.due.isRecurring, false);
+  await app.close();
+});
+
+test('reopening an open recurring task undoes its last completion', async () => {
+  const { app, ok, setDay } = await setup();
+  const t = await ok('POST', '/api/t/tasks', { content: 'Gym', dueString: 'every mon, wed, fri' });
+  assert.equal(t.due.date, '2026-12-09');
+  setDay(2026, 12, 9, 18);
+  assert.equal((await ok('POST', `/api/t/tasks/${t.id}/close`)).due.date, '2026-12-11');
+  const back = await ok('POST', `/api/t/tasks/${t.id}/reopen`);
+  assert.deepEqual([back.due.date, back.due.isRecurring, back.due.string], ['2026-12-09', true, 'every mon, wed, fri']);
   await app.close();
 });
