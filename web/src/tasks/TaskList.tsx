@@ -407,7 +407,7 @@ function TaskRow({ item, depth, showProject, focused, dragging, onFocus, onAddSu
       {menu === 'more' && (
         <Popover anchor={anchorFor('more')} onClose={closeMenu} width={250}>
           <div className="menu">
-            <MenuItem icon={<IconArrowRight size={18} style={{ transform: 'rotate(-90deg)' }} />} label="Add task above" onClick={() => { closeMenu(); onAddBelow(); }} />
+            <MenuItem icon={<IconArrowRight size={18} style={{ transform: 'rotate(90deg)' }} />} label="Add task below" onClick={() => { closeMenu(); onAddBelow(); }} />
             <MenuItem icon={<IconSubtasks size={18} />} label="Add sub-task" onClick={() => { closeMenu(); onAddSubtask(); }} />
             <div className="menu-sep" />
             <MenuItem icon={<IconEdit size={18} />} label="Edit" hint="Ctrl E" onClick={() => s.setEditing(t.id)} />
