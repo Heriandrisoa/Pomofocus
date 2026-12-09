@@ -123,6 +123,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   const duration = parsed.durationMinutes ?? explicit.due?.durationMinutes ?? (task ? task.durationMinutes : null);
   const reminders = parsed.reminders.map(fromQuick).reduce<ReminderInput[]>(
     (all, r) => (all.some((x) => sameReminder(x, r)) ? all : [...all, r]), [...(explicit.reminders ?? [])]);
+  const pomodoros = parsed.pomodoros;
   const content = parsed.content;
 
   // Autocomplete for # / @ % while typing.
@@ -228,9 +229,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     else if (!task && defaults.due) Object.assign(input, { dueDate: defaults.due.date, dueTime: defaults.due.time });
     if (duration !== (task?.durationMinutes ?? null)) input.durationMinutes = duration;
     if (JSON.stringify(reminders) !== JSON.stringify(task?.reminders.map(toInput) ?? [])) input.reminders = reminders;
+    if (pomodoros !== null) input.pomodorosEst = pomodoros;
     const preview: Partial<Task> = {
       content: input.content, due, priority, labels, deadline, projectId: pid, sectionId: sid, durationMinutes: duration,
       ...(input.reminders ? { reminders: previewReminders(reminders) } : {}),
+      ...(pomodoros !== null ? { pomodoros: { est: pomodoros, done: task?.pomodoros.done ?? 0 } } : {}),
     };
 
     if (task) {
@@ -425,6 +428,14 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
           active: !!deadline, title: 'Deadline — or type {date}',
           onClear: () => { removeTokens('deadline'); setExplicit((x) => ({ ...x, deadline: null })); },
         })}
+        {pomodoros !== null && (
+          <span className="chip set chip-pomodoros" title="Estimated pomodoros — type ~3, 🍅3 or “3 pomodoros”">
+            <span aria-hidden>🍅</span> {pomodoros} {pomodoros === 1 ? 'pomodoro' : 'pomodoros'}
+            <span className="chip-clear" role="button" aria-label="Remove" onClick={() => removeTokens('pomodoros')}>
+              <IconClose size={14} />
+            </span>
+          </span>
+        )}
       </div>
 
       <div className="editor-footer">

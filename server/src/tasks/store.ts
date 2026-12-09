@@ -872,6 +872,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
         reminders: parsed.reminders.length,
         deadline: parsed.deadline,
         durationMinutes: parsed.durationMinutes,
+        pomodoros: parsed.pomodoros,
         tokens: parsed.tokens.map((t) => ({ kind: t.kind, start: t.start, end: t.end })),
       };
       if (input.dryRun === true || !parsed.content) return { task: null, preview };
@@ -887,7 +888,7 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
         }
         const body: Row = {
           content: parsed.content, projectId, sectionId, priority: parsed.priority, labels: parsed.labels,
-          deadline: parsed.deadline, durationMinutes: parsed.durationMinutes,
+          deadline: parsed.deadline, durationMinutes: parsed.durationMinutes, pomodorosEst: parsed.pomodoros ?? 0,
           reminders: parsed.reminders.map((r) => (r.type === 'recurring' ? { type: 'recurring', string: r.string } : r)),
         };
         if (parsed.recurrence && parsed.dueString) body.dueString = parsed.dueString;

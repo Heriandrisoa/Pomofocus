@@ -21,6 +21,8 @@ public static class TasksUi
     public const string Plus = "M12,5 V19 M5,12 H19";
     public const string Check = "M6,12.5 L10,16.5 L18,8";
     public const string Play = "M8,5.5 L18,12 L8,18.5 Z";
+    /// <summary>A tomato: round body, stem and two leaves.</summary>
+    public const string Tomato = "M4.5,13.5 a7.5,6.5 0 1 0 15,0 a7.5,6.5 0 1 0 -15,0 M12,7 V4 M12,7 L8.5,5.5 M12,7 L15.5,5.5";
     public const string Deadline = "M5,12 a7,7 0 1 0 14,0 a7,7 0 1 0 -14,0 M9,12 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0";
 
     public static FrameworkElement Glyph(string data, Color color, double size = 16, double stroke = 1.5, bool filled = false)

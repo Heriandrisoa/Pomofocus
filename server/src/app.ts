@@ -331,6 +331,12 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   app.addHook('onClose', async () => clearInterval(reminderTimer));
 
   // ---------- MCP (local AI assistants) ----------
+  // Only this computer may use it: the rest of the API is on the LAN for the phone, /mcp is not.
+  const loopback = (ip: string | undefined) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.url.split('?')[0] !== '/mcp' || loopback(req.socket.remoteAddress)) return;
+    return reply.code(403).send({ jsonrpc: '2.0', error: { code: -32000, message: 'MCP is only available from this computer' }, id: null });
+  });
   // Stateless Streamable HTTP: a fresh server per request, sharing the stores.
   app.post<{ Body: Body }>('/mcp', async (req, reply) => {
     reply.hijack();

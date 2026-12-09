@@ -64,6 +64,7 @@ public sealed class QuickAddPreview
     public int Reminders { get; set; }
     public string? Deadline { get; set; }
     public int? DurationMinutes { get; set; }
+    public int? Pomodoros { get; set; }
 }
 
 public sealed class QuickAddResult

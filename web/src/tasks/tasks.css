@@ -358,6 +358,9 @@ mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break:
 .tok-project, .tok-section, .tok-label, .tok-priority, .tok-reminder, .tok-deadline, .tok-duration {
   background: var(--mark-attr); box-shadow: 0 0 0 2px var(--mark-attr);
 }
+.tok-pomodoros { background: color-mix(in srgb, #ff6347 28%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, #ff6347 28%, transparent); }
+.chip-pomodoros { color: #ff7a63; cursor: default; }
+.chip-pomodoros > span[aria-hidden] { font-size: 13px; line-height: 1; }
 .caret-marker { display: inline-block; width: 0; height: 1em; vertical-align: text-bottom; }
 .desc-input {
   width: 100%; border: 0; outline: none; resize: none; padding: 2px 0 0; font-size: 13px; line-height: 19px; color: var(--text-soft);
