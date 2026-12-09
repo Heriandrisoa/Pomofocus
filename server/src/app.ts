@@ -3,6 +3,8 @@ import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS, migrate, openDb, schemaVersion, tx, type DB } from './db.ts';
+import { createTasksStore } from './tasks/store.ts';
+import { registerTasksRoutes } from './tasks/routes.ts';
 import { createEventHub } from './events.ts';
 import {
   IntegrationError,
@@ -308,6 +310,9 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     changed('tasks');
     return store.listTasks();
   });
+
+  // ---------- Tasks app ----------
+  registerTasksRoutes(app, createTasksStore(db, { now }), changed);
 
   // ---------- backup ----------
   app.get('/api/backup', async (_req, reply) => {
