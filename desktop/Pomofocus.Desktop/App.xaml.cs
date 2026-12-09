@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using Pomofocus.Desktop.Tasks;
 using Pomofocus.Desktop.Widgets;
 using Forms = System.Windows.Forms;
 
@@ -29,7 +30,7 @@ public partial class App : Application
             {
                 using var c = new NamedPipeClientStream(".", InstanceName, PipeDirection.Out);
                 c.Connect(1000);
-                c.WriteByte(1);
+                c.WriteByte((byte)(e.Args.Contains("--quickadd") ? 3 : e.Args.Contains("--tasks") ? 2 : 1));
             }
             catch { }
             Shutdown();
@@ -54,13 +55,17 @@ public partial class App : Application
         s.Updated += UpdateTray;
 
         bool minimized = e.Args.Contains("--minimized");
+        bool tasks = e.Args.Contains("--tasks");
+        TasksHub.I.Reminder += ReminderToast.Show;
         if (!await s.Connect(s.Prefs.ServerUrl) && !Dialogs.Connect())
         {
             Quit();
             return;
         }
         _main = new MainWindow();
-        if (!minimized) _main.Show();
+        if (tasks) TasksWindow.ShowTasks();
+        else if (e.Args.Contains("--quickadd")) QuickAddWindow.Open();
+        else if (!minimized) _main.Show();
         Widgets.RestoreVisible();
         RegisterHotkeys();
     }
@@ -103,7 +108,13 @@ public partial class App : Application
             {
                 using var server = new NamedPipeServerStream(InstanceName, PipeDirection.In);
                 await server.WaitForConnectionAsync();
-                Dispatcher.Invoke(ShowMain);
+                int what = server.ReadByte();
+                Dispatcher.Invoke(what switch
+                {
+                    2 => () => TasksWindow.ShowTasks(),
+                    3 => () => QuickAddWindow.Open(),
+                    _ => ShowMain,
+                });
             }
             catch { await Task.Delay(1000); }
         }
@@ -145,6 +156,8 @@ public partial class App : Application
         if (s.NotIdle) Add("Finish the round", () => _ = s.ConfirmSkip());
         m.Items.Add(new System.Windows.Controls.Separator());
         Add("Open Pomofocus", ShowMain);
+        Add("Open Tasks", () => TasksWindow.ShowTasks());
+        Add("Quick Add task…", () => QuickAddWindow.Open());
         var widgets = new System.Windows.Controls.MenuItem { Header = "Widgets" };
         var built = Widgets.BuildMenu();
         while (built.Items.Count > 0)
@@ -203,6 +216,8 @@ public partial class App : Application
                     else Widgets.Show("timer");
                     break;
                 case 3: ShowMain(); break;
+                case 4: QuickAddWindow.Open(); break;
+                case 5: TasksWindow.ShowTasks(); break;
             }
             handled = true;
             return IntPtr.Zero;
@@ -211,5 +226,9 @@ public partial class App : Application
         RegisterHotKey(h, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x20); // Ctrl+Alt+Space: start/pause
         RegisterHotKey(h, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x57); // Ctrl+Alt+W: widgets
         RegisterHotKey(h, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x50); // Ctrl+Alt+P: open Pomofocus
+        if (!RegisterHotKey(h, 4, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x51)) // Ctrl+Alt+Q: Quick Add a task
+            Log(new Exception("Ctrl+Alt+Q is taken by another app: Quick Add has no global shortcut"));
+        if (!RegisterHotKey(h, 5, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x54)) // Ctrl+Alt+T: open Tasks
+            Log(new Exception("Ctrl+Alt+T is taken by another app: Tasks has no global shortcut"));
     }
 }

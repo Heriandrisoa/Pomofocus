@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Pomofocus.Desktop.Tasks;
 
 namespace Pomofocus.Desktop;
 
@@ -99,6 +100,14 @@ public sealed class ApiClient(string baseUrl)
     public Task<List<TodoistTask>> TodoistTasks(string scope) => Call<List<TodoistTask>>(HttpMethod.Get, $"/api/todoist/tasks?scope={scope}");
     public Task<List<TaskItem>> TodoistImport(IEnumerable<TodoistTask> tasks) => Call<List<TaskItem>>(HttpMethod.Post, "/api/todoist/import", new { tasks });
 
+    // ---------- Tasks app (/api/t) ----------
+    public Task<TState> TasksState() => Call<TState>(HttpMethod.Get, "/api/t/state");
+    public Task<TTask> CloseTask(long id) => Call<TTask>(HttpMethod.Post, $"/api/t/tasks/{id}/close");
+    public Task<TTask> SnoozeTask(long id, int minutes) => Call<TTask>(HttpMethod.Post, $"/api/t/tasks/{id}/snooze", new { minutes });
+    /// <summary>Text read by the server ("Pay rent tomorrow 9am p1"); <paramref name="dryRun"/> only previews it.</summary>
+    public Task<QuickAddResult> QuickAdd(string text, bool dryRun, string? dueDate = null) =>
+        Call<QuickAddResult>(HttpMethod.Post, "/api/t/quickadd", new { text, dryRun, dueDate });
+
     public async Task<string> Backup()
     {
         using var res = await Send(HttpMethod.Get, "/api/backup", null);
@@ -116,7 +125,7 @@ public sealed class ApiClient(string baseUrl)
     }
 
     /// <summary>Reads the SSE stream until it closes; calls onChange with the changed topics.</summary>
-    public async Task ListenAsync(Action onOpen, Action<string[]> onChange, CancellationToken ct)
+    public async Task ListenAsync(Action onOpen, Action<string[]> onChange, CancellationToken ct, Action<string, string>? onEvent = null)
     {
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var res = await http.GetAsync(BaseUrl + "/api/events", HttpCompletionOption.ResponseHeadersRead, ct);
@@ -134,6 +143,7 @@ public sealed class ApiClient(string baseUrl)
                 var topics = JsonNode.Parse(line[5..])?["topics"]?.AsArray().Select(n => n!.GetValue<string>()).ToArray();
                 if (topics != null) onChange(topics);
             }
+            else if (line.StartsWith("data:") && evt != null) onEvent?.Invoke(evt, line[5..].Trim());
             else if (line.Length == 0) evt = null;
         }
     }
