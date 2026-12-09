@@ -39,11 +39,13 @@ export interface Template {
 
 type Row = Record<string, any>;
 
-const toTask = (r: Row): Task => ({
+// Pomofocus sees the Tasks app's Inbox as "no project" (projectId null): its clients,
+// reports and sessions keep working exactly as before the Tasks app existed.
+const toTask = (r: Row, inbox: number): Task => ({
   id: r.id,
   title: r.title,
   note: r.note,
-  projectId: r.project_id,
+  projectId: r.project_id === inbox ? null : r.project_id,
   est: r.est,
   act: r.act,
   done: !!r.done,
@@ -90,12 +92,16 @@ const color = (v: unknown) => {
 export class NotFoundError extends Error {}
 
 export function createStore(db: DB) {
+  const inboxId = () => (db.prepare('SELECT id FROM projects WHERE is_inbox = 1').get() as { id: number }).id;
+
+  /** A Pomofocus project id; null means the Inbox. */
   const projectIdOrNull = (v: unknown) => {
     if (v === null || v === undefined) return null;
     const id = int(v, 'projectId', 1, Number.MAX_SAFE_INTEGER);
-    if (!db.prepare('SELECT 1 FROM projects WHERE id = ?').get(id)) throw new ValidationError('Projet inconnu');
+    if (!db.prepare('SELECT 1 FROM projects WHERE id = ? AND is_inbox = 0').get(id)) throw new ValidationError('Projet inconnu');
     return id;
   };
+  const toRow = (r: Row) => toTask(r, inboxId());
 
   const maxPosition = () =>
     (db.prepare('SELECT COALESCE(MAX(position), 0) AS p FROM tasks').get() as { p: number }).p;
@@ -103,13 +109,14 @@ export function createStore(db: DB) {
   const store = {
     // ---------- tasks ----------
     listTasks(): Task[] {
-      return (db.prepare('SELECT * FROM tasks ORDER BY position, id').all() as Row[]).map(toTask);
+      const inbox = inboxId();
+      return (db.prepare('SELECT * FROM tasks ORDER BY position, id').all() as Row[]).map((r) => toTask(r, inbox));
     },
 
     getTask(id: number): Task {
       const r = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined;
       if (!r) throw new NotFoundError('Tâche introuvable');
-      return toTask(r);
+      return toRow(r);
     },
 
     createTask(input: Row): Task {
@@ -125,7 +132,7 @@ export function createStore(db: DB) {
           `INSERT INTO tasks (title, note, project_id, est, act, position, todoist_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(title, note, projectId, est, act, maxPosition() + 1, todoistId, now, now);
+        .run(title, note, projectId ?? inboxId(), est, act, maxPosition() + 1, todoistId, now, now);
       return store.getTask(Number(r.lastInsertRowid));
     },
 
@@ -142,10 +149,23 @@ export function createStore(db: DB) {
         next.done = !!patch.done;
         if (next.done && !t.done && opts.checkToBottom) next.position = maxPosition() + 1;
       }
-      db.prepare(
-        `UPDATE tasks SET title = ?, note = ?, project_id = ?, est = ?, act = ?, done = ?, hidden = ?, position = ?, updated_at = ?
-         WHERE id = ?`,
-      ).run(next.title, next.note, next.projectId, next.est, next.act, +next.done, +next.hidden, next.position, Date.now(), id);
+      const now = Date.now();
+      tx(db, () => {
+        db.prepare(
+          `UPDATE tasks SET title = ?, note = ?, project_id = ?, est = ?, act = ?, done = ?, hidden = ?, position = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(next.title, next.note, next.projectId ?? inboxId(), next.est, next.act, +next.done, +next.hidden, next.position, now, id);
+        // Completion history, shared with the Tasks app (Completed view, productivity).
+        if (next.done && !t.done) {
+          const r = db.prepare('SELECT project_id, due_date FROM tasks WHERE id = ?').get(id) as Row;
+          db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?').run(now, id);
+          db.prepare('INSERT INTO completions (task_id, content, project_id, due_date, completed_at) VALUES (?, ?, ?, ?, ?)')
+            .run(id, next.title, r.project_id, r.due_date, now);
+        } else if (!next.done && t.done) {
+          db.prepare('UPDATE tasks SET completed_at = NULL WHERE id = ?').run(id);
+          db.prepare('DELETE FROM completions WHERE id = (SELECT MAX(id) FROM completions WHERE task_id = ?)').run(id);
+        }
+      });
       return store.getTask(id);
     },
 
@@ -165,7 +185,7 @@ export function createStore(db: DB) {
     incrementAct(id: number, autoCheck: boolean, checkToBottom: boolean): Task | null {
       const r = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined;
       if (!r) return null;
-      const t = toTask(r);
+      const t = toRow(r);
       const act = t.act + 1;
       const patch: Row = { act };
       if (autoCheck && t.est > 0 && act >= t.est) patch.done = true;
@@ -192,16 +212,21 @@ export function createStore(db: DB) {
 
     // ---------- projects ----------
     listProjects(): Project[] {
-      return (db.prepare('SELECT * FROM projects ORDER BY archived, name COLLATE NOCASE').all() as Row[]).map(toProject);
+      return (
+        db.prepare('SELECT * FROM projects WHERE is_inbox = 0 ORDER BY archived, name COLLATE NOCASE').all() as Row[]
+      ).map(toProject);
     },
     createProject(input: Row): Project {
       const name = text(input.name, 'name', { required: true, max: 100 });
       const c = input.color === undefined ? '#ba4949' : color(input.color);
-      const r = db.prepare('INSERT INTO projects (name, color, created_at) VALUES (?, ?, ?)').run(name, c, Date.now());
+      const pos = (db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM projects').get() as { p: number }).p;
+      const r = db
+        .prepare('INSERT INTO projects (name, color, position, created_at) VALUES (?, ?, ?, ?)')
+        .run(name, c, pos, Date.now());
       return store.getProject(Number(r.lastInsertRowid));
     },
     getProject(id: number): Project {
-      const r = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as Row | undefined;
+      const r = db.prepare('SELECT * FROM projects WHERE id = ? AND is_inbox = 0').get(id) as Row | undefined;
       if (!r) throw new NotFoundError('Projet introuvable');
       return toProject(r);
     },
@@ -215,7 +240,11 @@ export function createStore(db: DB) {
       return store.getProject(id);
     },
     deleteProject(id: number) {
-      const r = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+      const r = tx(db, () => {
+        // Pomofocus used to keep a deleted project's tasks with "no project": move them to the Inbox.
+        db.prepare('UPDATE tasks SET project_id = ?, section_id = NULL WHERE project_id = ?').run(inboxId(), id);
+        return db.prepare('DELETE FROM projects WHERE id = ? AND is_inbox = 0').run(id);
+      });
       if (!r.changes) throw new NotFoundError('Projet introuvable');
     },
 
@@ -262,7 +291,10 @@ export function createStore(db: DB) {
         t.tasks.map((task) =>
           store.createTask({
             ...task,
-            projectId: task.projectId && db.prepare('SELECT 1 FROM projects WHERE id = ?').get(task.projectId) ? task.projectId : null,
+            projectId:
+              task.projectId && db.prepare('SELECT 1 FROM projects WHERE id = ? AND is_inbox = 0').get(task.projectId)
+                ? task.projectId
+                : null,
           }),
         ),
       );

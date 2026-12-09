@@ -1,7 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
-import { openDb, tx, type DB } from './db.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATIONS, migrate, openDb, schemaVersion, tx, type DB } from './db.ts';
 import { createEventHub } from './events.ts';
 import {
   IntegrationError,
@@ -32,11 +33,41 @@ const idParam = (v: string) => {
   return id;
 };
 
-const BACKUP_TABLES = ['settings', 'timer_state', 'projects', 'tasks', 'templates', 'sessions', 'access_days'] as const;
+// Parents before children, so rows can be inserted in this order.
+const BACKUP_TABLES = [
+  'settings', 'timer_state', 'projects', 'sections', 'tasks', 'templates', 'sessions', 'access_days',
+  'labels', 'task_labels', 'reminders', 'comments', 'filters', 'completions', 'activity', 'tasks_settings',
+] as const;
+
+type BackupData = Record<string, Record<string, unknown>[]>;
+
+const tablesIn = (db: DB) =>
+  BACKUP_TABLES.filter((t) => db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t));
+
+function dumpTables(db: DB): BackupData {
+  const data: BackupData = {};
+  for (const t of tablesIn(db)) data[t] = db.prepare(`SELECT * FROM ${t}`).all() as Record<string, unknown>[];
+  return data;
+}
+
+/** Replaces every table's rows with `data` (inside the caller's transaction). */
+function loadTables(db: DB, data: BackupData) {
+  db.exec('PRAGMA defer_foreign_keys = ON');
+  const tables = tablesIn(db);
+  for (const t of [...tables].reverse()) db.prepare(`DELETE FROM ${t}`).run();
+  for (const t of tables) {
+    for (const row of (data[t] ?? []) as Record<string, any>[]) {
+      const cols = Object.keys(row).filter((c) => /^[a-z_]+$/.test(c));
+      db.prepare(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(
+        ...cols.map((c) => row[c]),
+      );
+    }
+  }
+}
 
 export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance; db: DB }> {
-  const db = openDb(opts.dbFile);
   const now = opts.now ?? Date.now;
+  const db = openDb(opts.dbFile, now);
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 20 * 1024 * 1024 });
   const hub = createEventHub();
   const store = createStore(db);
@@ -280,26 +311,28 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
 
   // ---------- backup ----------
   app.get('/api/backup', async (_req, reply) => {
-    const data: Record<string, unknown[]> = {};
-    for (const t of BACKUP_TABLES) data[t] = db.prepare(`SELECT * FROM ${t}`).all();
     return reply
       .header('Content-Disposition', `attachment; filename="pomofocus-backup-${dayKey(now(), 0)}.json"`)
-      .send({ app: 'pomofocus-clone', version: 1, exportedAt: now(), data });
+      .send({ app: 'pomofocus-clone', version: schemaVersion(db), exportedAt: now(), data: dumpTables(db) });
   });
   app.post<{ Body: Body }>('/api/backup', async (req) => {
-    const data = req.body?.data;
+    let data = req.body?.data as BackupData | undefined;
+    const version = req.body?.version ?? 1;
     if (req.body?.app !== 'pomofocus-clone' || !data || typeof data !== 'object') throw new ValidationError('Sauvegarde invalide');
-    tx(db, () => {
-      for (const t of BACKUP_TABLES) db.prepare(`DELETE FROM ${t}`).run();
-      for (const t of BACKUP_TABLES) {
-        for (const row of (data[t] ?? []) as Record<string, any>[]) {
-          const cols = Object.keys(row).filter((c) => /^[a-z_]+$/.test(c));
-          db.prepare(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(
-            ...cols.map((c) => row[c]),
-          );
-        }
-      }
-    });
+    if (!Number.isInteger(version) || version < 1 || version > MIGRATIONS.length) {
+      throw new ValidationError('Version de sauvegarde inconnue');
+    }
+    if (version < MIGRATIONS.length) {
+      // An older backup: load it at its own version, upgrade it, then restore the result.
+      const old = new DatabaseSync(':memory:');
+      old.exec('PRAGMA foreign_keys = ON');
+      migrate(old, now(), version);
+      tx(old, () => loadTables(old, data!));
+      migrate(old, now());
+      data = dumpTables(old);
+      old.close();
+    }
+    tx(db, () => loadTables(db, data!));
     timer.init();
     changed('settings', 'timer', 'tasks', 'projects', 'templates', 'report');
     return { ok: true };
