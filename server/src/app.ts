@@ -21,7 +21,7 @@ export interface AppOptions {
   /** Built web client to serve at "/", if present. */
   webDir?: string;
   now?: () => number;
-  logger?: boolean;
+  logger?: boolean | { file: string };
 }
 
 type Body = Record<string, any>;
