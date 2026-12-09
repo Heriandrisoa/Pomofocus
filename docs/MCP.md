@@ -28,6 +28,9 @@ http://localhost:47615/mcp
 }
 ```
 
+**This guide:** `GET http://localhost:47615/mcp/guide` (a plain `GET` of the MCP URL also returns it),
+as Markdown. Fetch it again when in doubt: it is always the current version.
+
 The stdio bridge forwards to the URL above. To use another address, pass it as the first argument or
 set `POMOFOCUS_MCP_URL`. If the server is down, every call returns
 `Pomofocus server unreachable at …`.

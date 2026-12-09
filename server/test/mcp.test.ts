@@ -98,3 +98,17 @@ test('MCP only answers this computer', async () => {
   assert.equal((await app.inject({ method: 'GET', url: '/api/health', remoteAddress: '192.168.1.20' })).statusCode, 200);
   await app.close();
 });
+
+test('the agents\' guide is served at /mcp/guide and on a plain GET /mcp', async () => {
+  const { app } = await buildApp({ dbFile: ':memory:', now: () => START });
+  for (const url of ['/mcp/guide', '/mcp']) {
+    const res = await app.inject({ method: 'GET', url });
+    assert.equal(res.statusCode, 200, url);
+    assert.match(res.headers['content-type'] as string, /^text\/markdown/);
+    assert.match(res.body, /^# Pomofocus MCP/);
+  }
+  const sse = await app.inject({ method: 'GET', url: '/mcp', headers: { accept: 'text/event-stream' } });
+  assert.equal(sse.statusCode, 405);
+  assert.equal((await app.inject({ method: 'GET', url: '/mcp/guide', remoteAddress: '192.168.1.20' })).statusCode, 403);
+  await app.close();
+});

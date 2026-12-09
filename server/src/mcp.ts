@@ -42,7 +42,8 @@ export function createMcpServer({ tasks: store, timer, changed, now }: McpDeps):
       instructions:
         'Personal task manager (Todoist-like) with a Pomodoro timer. Task ids look like #12. ' +
         'Priorities: p1 is most urgent, p4 is none. Prefer add_task with natural text ' +
-        '("Pay rent tomorrow 9am #Home p1 @money"); use list_tasks with Todoist filters to find tasks.',
+        '("Pay rent tomorrow 9am #Home p1 @money"); use list_tasks with Todoist filters to find tasks. ' +
+        'Full guide (syntax, filters, recipes): GET http://localhost:47615/mcp/guide',
     },
   );
 
