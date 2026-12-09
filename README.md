@@ -77,6 +77,13 @@ L'app ajoute :
 
 Fichiers locaux : préférences dans `%APPDATA%\Pomofocus\desktop.json`, sons et journal dans `%LOCALAPPDATA%\Pomofocus\`.
 
+## MCP (assistants IA locaux)
+
+Le serveur expose un serveur MCP sur `http://localhost:47615/mcp`, réservé à cet ordinateur :
+ajouter, lister, modifier et cocher des tâches, poser des rappels, piloter le minuteur.
+Pour les clients qui lancent une commande : `node server/src/mcp-stdio.ts`.
+Guide destiné aux agents : [docs/MCP.md](docs/MCP.md).
+
 ## Android
 
 Projet dans `android/` (AGP 9, Compose, compileSdk 37.2). Il n'est pas encore compilé : Gradle a manqué
