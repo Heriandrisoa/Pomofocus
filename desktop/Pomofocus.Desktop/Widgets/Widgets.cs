@@ -111,7 +111,7 @@ public sealed class RingWidget : WidgetWindow
 public sealed class TasksWidget : WidgetWindow
 {
     public override string Id => "tasks";
-    public override string DisplayName => "Tasks";
+    public override string DisplayName => "Pomodoro tasks";
 
     private readonly StackPanel _list = new();
     private readonly TextBlock _header = Label("TASKS", 12, FontWeights.Bold, 0.85);
@@ -411,7 +411,7 @@ public sealed class PillWidget : WidgetWindow
 public sealed class WidgetManager
 {
     public static WidgetManager I { get; } = new();
-    public static readonly string[] Ids = ["pill", "timer", "ring", "tasks", "stats", "bar"];
+    public static readonly string[] Ids = ["pill", "timer", "ring", "tasks", "stats", "bar", "today", "upnext"];
     private readonly Dictionary<string, WidgetWindow> _open = [];
     private readonly HashSet<WidgetWindow> _closingOnPurpose = [];
 
@@ -422,16 +422,20 @@ public sealed class WidgetManager
         "stats" => new StatsWidget(),
         "bar" => new FocusBarWidget(),
         "pill" => new PillWidget(),
+        "today" => new TodayWidget(),
+        "upnext" => new UpNextWidget(),
         _ => new TimerWidget(),
     };
 
     public static string NameOf(string id) => id switch
     {
         "ring" => "Progress ring",
-        "tasks" => "Tasks",
+        "tasks" => "Pomodoro tasks",
         "stats" => "Today's stats",
         "bar" => "Focus bar (top of screen)",
         "pill" => "Mini tomato (always visible)",
+        "today" => "Today's tasks",
+        "upnext" => "Up next",
         _ => "Mini timer",
     };
 
