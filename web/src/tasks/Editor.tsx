@@ -139,7 +139,20 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     return hits;
   }, [sigil?.sigil, sigil?.query, projectNames, s.sections, s.labels, projectId]);
 
-  useEffect(() => setAcIndex(0), [sigil?.sigil, sigil?.query]);
+  // "!!" right before the caret opens the priority menu (however it was typed: in one go or
+  // after a Backspace). Esc closes it until the text changes.
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const bang = /(?:^|\s)!!$/.exec(text.slice(0, caret));
+  const prioStart = bang ? caret - 2 : -1;
+  const prioOpen = prioStart >= 0 && dismissedAt !== prioStart && !parsed.tokens.some((t) => t.start === prioStart);
+  const PRIO_ORDER = [4, 3, 2, 1];
+  const pickPriority = (p: number) => {
+    const next = `${text.slice(0, prioStart)}!!${5 - p} ${text.slice(caret).replace(/^\s+/, '')}`;
+    setIgnored((ig) => ig.filter((i) => i !== prioStart)); // typed back after a Backspace: recognise it again
+    update(next, prioStart + 4);
+  };
+
+  useEffect(() => setAcIndex(0), [sigil?.sigil, sigil?.query, prioOpen]);
 
   // The suggestions open under the sigil being typed, not at the start of the line.
   useLayoutEffect(() => {
@@ -148,7 +161,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     if (!m || !wrap) return;
     const left = Math.max(0, Math.min(m.offsetLeft - 8, wrap.clientWidth - 260));
     setAcPos({ left, top: m.offsetTop + m.offsetHeight + 4 });
-  }, [sigil?.start, suggestions.length, text]);
+  }, [sigil?.start, suggestions.length, text, prioOpen]);
   // Focus with the caret at the end (editing an existing name).
   useEffect(() => {
     const el = inputRef.current;
@@ -164,6 +177,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   }, [text, parsed]);
 
   const update = (next: string, nextCaret?: number) => {
+    setDismissedAt(null);
     setIgnored((ig) => shiftIgnored(ig, text, next));
     setText(next);
     if (nextCaret !== undefined) {
@@ -247,6 +261,12 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (prioOpen) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAcIndex((i) => (i + 1) % 4); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setAcIndex((i) => (i + 3) % 4); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickPriority(PRIO_ORDER[acIndex]); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissedAt(prioStart); return; }
+    }
     if (suggestions.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setAcIndex((i) => (i + 1) % suggestions.length); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setAcIndex((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
@@ -309,11 +329,11 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   );
 
   return (
-    <div className={`editor ${variant}`} onKeyDown={(e) => { if (e.key === 'Escape' && !menu) onCancel(); }}>
+    <div className={`editor ${variant}`} onKeyDown={(e) => { if (e.key === 'Escape' && !menu && !e.defaultPrevented) onCancel(); }}>
       <div className="editor-fields">
         <div className="name-wrap">
           <div className="name-mirror" ref={mirrorRef} aria-hidden="true">
-            {renderHighlighted(text, parsed.tokens, suggestions.length && sigil ? sigil.start : -1, markerRef)}
+            {renderHighlighted(text, parsed.tokens, prioOpen ? prioStart : suggestions.length && sigil ? sigil.start : -1, markerRef)}
             {!text && <span className="placeholder">{task ? 'Task name' : variant === 'modal' ? 'e.g. Read 10 pages tomorrow 7pm p2 #Reading' : 'Task name'}</span>}
             {'​'}
           </div>
@@ -329,7 +349,18 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
             onClick={onClickText}
             aria-label="Task name"
           />
-          {suggestions.length > 0 && (
+          {prioOpen && (
+            <div className="autocomplete priority-ac" style={acPos} role="listbox" aria-label="Priority">
+              {PRIO_ORDER.map((p, i) => (
+                <button key={p} type="button" role="option" aria-selected={i === acIndex} className={`menu-item ${i === acIndex ? 'active' : ''}`}
+                  onMouseEnter={() => setAcIndex(i)} onMouseDown={(e) => { e.preventDefault(); pickPriority(p); }}>
+                  <span className="menu-icon" style={{ color: PRIORITY_COLOR[p] }}><IconFlag size={18} filled={p !== 1} /></span>
+                  <span className="menu-label">{PRIORITY_NAME[p]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!prioOpen && suggestions.length > 0 && (
             <div className="autocomplete" style={acPos}>
               {suggestions.map((n, i) => (
                 <button key={n} type="button" className={`menu-item ${i === acIndex ? 'active' : ''}`}
