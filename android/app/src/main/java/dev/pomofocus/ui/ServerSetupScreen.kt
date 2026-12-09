@@ -39,7 +39,7 @@ import dev.pomofocus.UiState
 /** First screen: where is the Pomofocus server? (shown until the first successful load) */
 @Composable
 fun ServerSetupScreen(state: UiState, vm: AppViewModel) {
-    var url by remember { mutableStateOf(state.serverUrl.ifBlank { "http://192.168.1.10:3000" }) }
+    var url by remember { mutableStateOf(state.serverUrl.ifBlank { "http://192.168.1.10:47615" }) }
     Column(
         Modifier.fillMaxSize().background(themeColor("pomodoro")).safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.Center,
