@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import '@fontsource-variable/inter';
 import './tasks.css';
 
 // Theme: "dark" / "light" saved, else follow the system.
