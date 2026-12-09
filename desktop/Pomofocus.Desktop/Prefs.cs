@@ -31,6 +31,12 @@ public sealed class Prefs
     public bool CloseToTray { get; set; } = true;
     public bool GlobalHotkeys { get; set; } = true;
     public Dictionary<string, WidgetPrefs> Widgets { get; set; } = [];
+    /// <summary>The Tasks window's last size and place (NaN: centred).</summary>
+    public double TasksLeft { get; set; } = double.NaN;
+    public double TasksTop { get; set; } = double.NaN;
+    public double TasksWidth { get; set; } = 1180;
+    public double TasksHeight { get; set; } = 780;
+    public bool TasksMaximized { get; set; }
 
     public WidgetPrefs Widget(string id) => Widgets.TryGetValue(id, out var w) ? w : Widgets[id] = new WidgetPrefs();
 
