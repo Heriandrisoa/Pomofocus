@@ -9,7 +9,7 @@ import { Popover } from './Popover';
 import { Scheduler, type DuePick } from './Scheduler';
 import { LabelPicker, PriorityMenu, PRIORITY_COLOR, PRIORITY_NAME, ProjectPicker, projectLabel } from './pickers';
 import { dateTone, dueLabel, formatDuration } from './format';
-import { IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat } from './icons';
+import { IconSend, IconCalendar, IconChevronDown, IconDeadline, IconFlag, IconHash, IconInbox, IconLabel, IconClose, IconRepeat } from './icons';
 
 export interface EditorDefaults {
   projectId?: number;
@@ -69,6 +69,8 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   const [acIndex, setAcIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const [acPos, setAcPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const anchors = useRef<Record<string, HTMLElement | null>>({});
 
   const baseProject = explicit.projectId ?? defaults.projectId ?? inbox?.id;
@@ -119,6 +121,15 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   }, [sigil?.sigil, sigil?.query, projectNames, s.sections, s.labels, projectId]);
 
   useEffect(() => setAcIndex(0), [sigil?.sigil, sigil?.query]);
+
+  // The suggestions open under the sigil being typed, not at the start of the line.
+  useLayoutEffect(() => {
+    const m = markerRef.current;
+    const wrap = mirrorRef.current?.parentElement;
+    if (!m || !wrap) return;
+    const left = Math.max(0, Math.min(m.offsetLeft - 8, wrap.clientWidth - 260));
+    setAcPos({ left, top: m.offsetTop + m.offsetHeight + 4 });
+  }, [sigil?.start, suggestions.length, text]);
   useEffect(() => inputRef.current?.focus(), []);
 
   // The textarea grows with its text (the mirror decides the height).
@@ -246,7 +257,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
     <button
       type="button"
       ref={(el) => { anchors.current[key] = el; }}
-      className={`chip ${opts.active ? 'set' : ''}`}
+      className={`chip ${opts.active ? 'set' : ''} ${menu === key ? 'open' : ''}`}
       style={opts.color ? { color: opts.color } : undefined}
       title={opts.title}
       onClick={() => setMenu(menu === key ? null : (key as typeof menu))}
@@ -265,7 +276,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
       <div className="editor-fields">
         <div className="name-wrap">
           <div className="name-mirror" ref={mirrorRef} aria-hidden="true">
-            {renderHighlighted(text, parsed.tokens)}
+            {renderHighlighted(text, parsed.tokens, suggestions.length && sigil ? sigil.start : -1, markerRef)}
             {!text && <span className="placeholder">{task ? 'Task name' : variant === 'modal' ? 'e.g. Read 10 pages tomorrow 7pm p2 #Reading' : 'Task name'}</span>}
             {'​'}
           </div>
@@ -282,7 +293,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
             aria-label="Task name"
           />
           {suggestions.length > 0 && (
-            <div className="autocomplete">
+            <div className="autocomplete" style={acPos}>
               {suggestions.map((n, i) => (
                 <button key={n} type="button" className={`menu-item ${i === acIndex ? 'active' : ''}`}
                   onMouseDown={(e) => { e.preventDefault(); pickSuggestion(n); }}>
@@ -306,6 +317,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
         />
       </div>
 
+      <div className="editor-bottom">
       <div className="chips">
         {chip('date', due ? (
           <span className={`tone-${dateTone(due, today)}`}>
@@ -313,20 +325,20 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
             {duration ? <span className="muted"> · {formatDuration(duration)}</span> : null}
           </span>
         ) : <><IconCalendar size={16} /> Date</>, {
-          active: !!due,
+          active: !!due, title: 'Date — or type it: “tomorrow 9am”, “every monday”',
           onClear: () => { removeTokens(['date', 'recurrence']); setExplicit((x) => ({ ...x, due: { input: { dueDate: null }, due: null } })); },
         })}
-        {chip('deadline', <><IconDeadline size={16} /> {deadline ? dueLabel({ date: deadline, time: null }, today) : 'Deadline'}</>, {
-          active: !!deadline,
-          onClear: () => { removeTokens('deadline'); setExplicit((x) => ({ ...x, deadline: null })); },
-        })}
-        {chip('priority', <><IconFlag size={16} filled={priority !== 1} /> {priority === 1 ? 'Priority' : `P${5 - priority}`}</>, {
-          active: priority !== 1, color: priority !== 1 ? PRIORITY_COLOR[priority] : undefined, title: PRIORITY_NAME[priority],
+        {chip('priority', <><IconFlag size={16} filled={priority !== 1} />{priority !== 1 && <span>P{5 - priority}</span>}</>, {
+          active: priority !== 1, color: priority !== 1 ? PRIORITY_COLOR[priority] : undefined, title: `${PRIORITY_NAME[priority]} — or type p1–p4 / !!1–!!4`,
           onClear: () => { removeTokens('priority'); setExplicit((x) => ({ ...x, priority: 1 })); },
         })}
-        {chip('labels', <><IconLabel size={16} /> {labels.length ? labels.join(', ') : 'Labels'}</>, {
-          active: labels.length > 0,
+        {chip('labels', <><IconLabel size={16} />{labels.length > 0 && <span className="chip-text">{labels.join(', ')}</span>}</>, {
+          active: labels.length > 0, title: 'Labels — or type @label',
           onClear: () => { removeTokens('label'); setExplicit((x) => ({ ...x, labels: [] })); },
+        })}
+        {chip('deadline', <><IconDeadline size={16} />{deadline && <span>{dueLabel({ date: deadline, time: null }, today)}</span>}</>, {
+          active: !!deadline, title: 'Deadline — or type {date}',
+          onClear: () => { removeTokens('deadline'); setExplicit((x) => ({ ...x, deadline: null })); },
         })}
       </div>
 
@@ -337,10 +349,12 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
           <IconChevronDown size={16} />
         </button>
         <span className="spacer" />
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn primary" disabled={!canSubmit} onClick={() => void submit()}>
-          {submitLabel ?? (task ? 'Save' : 'Add task')}
+        <button type="button" className="icon-btn editor-cancel" title="Cancel (Esc)" aria-label="Cancel" onClick={onCancel}><IconClose size={20} /></button>
+        <button type="button" className="send-btn" disabled={!canSubmit} onClick={() => void submit()}
+          title={`${submitLabel ?? (task ? 'Save' : 'Add task')} (Enter)`} aria-label={submitLabel ?? (task ? 'Save' : 'Add task')}>
+          <IconSend size={18} />
         </button>
+      </div>
       </div>
 
       {menu === 'date' && (
@@ -375,14 +389,25 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   );
 }
 
-function renderHighlighted(text: string, tokens: Token[]): ReactNode[] {
-  const out: ReactNode[] = [];
+/** The text with its tokens marked; a zero-width marker at `markAt` (to place the suggestions). */
+function renderHighlighted(text: string, tokens: Token[], markAt: number, markerRef: React.Ref<HTMLSpanElement>): ReactNode[] {
+  const pieces: { start: number; end: number; kind?: string }[] = [];
   let pos = 0;
   for (const t of tokens) {
-    if (t.start > pos) out.push(text.slice(pos, t.start));
-    out.push(<mark key={t.start} className={`tok tok-${t.kind}`}>{text.slice(t.start, t.end)}</mark>);
+    if (t.start > pos) pieces.push({ start: pos, end: t.start });
+    pieces.push({ start: t.start, end: t.end, kind: t.kind });
     pos = t.end;
   }
-  if (pos < text.length) out.push(text.slice(pos));
+  if (pos < text.length) pieces.push({ start: pos, end: text.length });
+  const marker = <span key="marker" ref={markerRef} className="caret-marker" />;
+  const out: ReactNode[] = [];
+  for (const p of pieces) {
+    const inside = markAt >= p.start && markAt < p.end;
+    const body: ReactNode[] = inside
+      ? [text.slice(p.start, markAt), marker, text.slice(markAt, p.end)]
+      : [text.slice(p.start, p.end)];
+    out.push(p.kind ? <mark key={p.start} className={`tok tok-${p.kind}`}>{body}</mark> : <span key={p.start}>{body}</span>);
+  }
+  if (markAt >= text.length && markAt >= 0) out.push(marker);
   return out;
 }
