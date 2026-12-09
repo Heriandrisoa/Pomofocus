@@ -207,7 +207,7 @@ export function createMcpServer({ tasks: store, timer, changed, now }: McpDeps):
       title: 'Add a task',
       description:
         'Adds a task. `text` uses Quick Add syntax: a date ("tomorrow 9am", "every monday", "next fri"), #Project, ' +
-        '/Section, @label, p1–p4, {deadline}, "for 30m" duration, "!30m before" or "!tomorrow 8am" reminders. ' +
+        '/Section, @label, p1–p4, {deadline}, "for 30m" duration, "~3" or "3 pomodoros" estimate, "!30m" or "!tomorrow 8am" reminders. ' +
         'Unknown #projects and /sections are created. Explicit fields override what the text says.',
       inputSchema: {
         text: z.string().min(1).describe('Task text in Quick Add syntax, e.g. "Call mom sunday 6pm #Family p2"'),

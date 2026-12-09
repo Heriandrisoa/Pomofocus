@@ -270,5 +270,9 @@ test('quick add from plain text, with a dry run', async () => {
   assert.equal(def.task.due.date, '2026-12-09');
   await ok('POST', `/api/t/tasks/${def.task.id}/close`);
   assert.equal((await state()).doneToday, 1);
+  const pomo = await ok('POST', '/api/t/quickadd', { text: 'Write report ~3', dryRun: true });
+  assert.equal(pomo.preview.pomodoros, 3);
+  const est = await ok('POST', '/api/t/quickadd', { text: 'Write report 4 pomodoros' });
+  assert.deepEqual([est.task.content, est.task.pomodoros.est], ['Write report', 4]);
   await app.close();
 });
