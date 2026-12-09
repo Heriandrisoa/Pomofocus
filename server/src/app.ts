@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS, migrate, openDb, schemaVersion, tx, type DB } from './db.ts';
 import { createTasksStore } from './tasks/store.ts';
@@ -334,7 +334,8 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   // Only this computer may use it: the rest of the API is on the LAN for the phone, /mcp is not.
   const loopback = (ip: string | undefined) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
   app.addHook('onRequest', async (req, reply) => {
-    if (req.url.split('?')[0] !== '/mcp' || loopback(req.socket.remoteAddress)) return;
+    const path = req.url.split('?')[0];
+    if ((path !== '/mcp' && !path.startsWith('/mcp/')) || loopback(req.socket.remoteAddress)) return;
     return reply.code(403).send({ jsonrpc: '2.0', error: { code: -32000, message: 'MCP is only available from this computer' }, id: null });
   });
   // Stateless Streamable HTTP: a fresh server per request, sharing the stores.
@@ -351,7 +352,16 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   });
   const noSessions = async (_req: unknown, reply: FastifyReply) =>
     reply.code(405).header('Allow', 'POST').send({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null });
-  app.get('/mcp', noSessions);
+  // The guide for agents (docs/MCP.md), read on each request so edits show at once.
+  const guide = (_req: unknown, reply: FastifyReply) => {
+    const file = new URL('../../docs/MCP.md', import.meta.url);
+    if (!existsSync(file)) return reply.code(404).send({ error: 'Guide introuvable' });
+    return reply.type('text/markdown; charset=utf-8').send(readFileSync(file, 'utf8'));
+  };
+  app.get('/mcp/guide', guide);
+  // A plain fetch of the MCP URL gets the guide; MCP clients asking for an event stream get 405 (stateless server).
+  app.get('/mcp', async (req, reply) =>
+    String(req.headers.accept ?? '').includes('text/event-stream') ? noSessions(req, reply) : guide(req, reply));
   app.delete('/mcp', noSessions);
 
   // ---------- backup ----------
