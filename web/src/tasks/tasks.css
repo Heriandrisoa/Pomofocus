@@ -357,6 +357,8 @@ mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break:
 .chip > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
 .chip-text { overflow: hidden; text-overflow: ellipsis; }
 .chip:hover, .chip.open { background: var(--hover); }
+.chip-more { padding: 0; width: 32px; color: var(--text-soft); }
+.chip-more.open { background: var(--hover-strong); }
 .chip:active { transform: scale(.97); }
 .chip.set { border-color: var(--line-strong); }
 .chip-clear { display: inline-grid; place-items: center; margin: 0 -4px 0 2px; width: 18px; height: 18px; border-radius: 4px; color: var(--text-muted); }
