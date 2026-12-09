@@ -413,6 +413,7 @@ public sealed class WidgetManager
     public static WidgetManager I { get; } = new();
     public static readonly string[] Ids = ["pill", "timer", "ring", "tasks", "stats", "bar"];
     private readonly Dictionary<string, WidgetWindow> _open = [];
+    private readonly HashSet<WidgetWindow> _closingOnPurpose = [];
 
     private static WidgetWindow Create(string id) => id switch
     {
@@ -441,7 +442,14 @@ public sealed class WidgetManager
         if (!_open.TryGetValue(id, out var w))
         {
             w = Create(id);
-            w.Closed += (_, _) => _open.Remove(id);
+            var created = w;
+            w.Closed += (_, _) =>
+            {
+                if (_open.TryGetValue(id, out var cur) && cur == created) _open.Remove(id);
+                // Not closed by us: Explorer restarted and took its owned windows along. Bring it back.
+                if (!_closingOnPurpose.Remove(created) && AppState.I.Prefs.Widget(id).Visible && !App.Quitting)
+                    ReopenLater(id);
+            };
             _open[id] = w;
         }
         w.Show();
@@ -449,9 +457,26 @@ public sealed class WidgetManager
         AppState.I.Prefs.Save();
     }
 
+    private void ReopenLater(string id)
+    {
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            if (!IsOpen(id) && AppState.I.Prefs.Widget(id).Visible) Show(id);
+        };
+        t.Start();
+    }
+
+    private void CloseOnPurpose(WidgetWindow w)
+    {
+        _closingOnPurpose.Add(w);
+        w.Close();
+    }
+
     public void Hide(string id)
     {
-        if (_open.Remove(id, out var w)) w.Close();
+        if (_open.Remove(id, out var w)) CloseOnPurpose(w);
         AppState.I.Prefs.Widget(id).Visible = false;
         AppState.I.Prefs.Save();
     }
@@ -473,7 +498,7 @@ public sealed class WidgetManager
     /// <summary>Closes the open widgets but remembers them, so they come back together.</summary>
     public void CloseKeepingPrefs()
     {
-        foreach (var w in _open.Values.ToList()) w.Close();
+        foreach (var w in _open.Values.ToList()) CloseOnPurpose(w);
     }
 
     public void ShowAll() { foreach (var id in Ids) Show(id); }

@@ -39,6 +39,21 @@ public static class Native
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | style);
     }
 
+    // ---------- owner ----------
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+    private const int GWLP_HWNDPARENT = -8;
+
+    /// <summary>
+    /// Makes the desktop (Progman) own <paramref name="w"/>. "Show desktop" (the taskbar corner,
+    /// Win+D) hides every window except the ones the desktop owns, so the widget stays.
+    /// Caveat: if Explorer restarts, owned windows are destroyed with it; the widget manager re-creates them.
+    /// </summary>
+    public static void OwnByDesktop(Window w)
+    {
+        var shell = GetShellWindow();
+        if (shell != IntPtr.Zero) SetWindowLongPtr(new WindowInteropHelper(w).Handle, GWLP_HWNDPARENT, shell);
+    }
+
     // ---------- z-order ----------
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     private static readonly IntPtr HWND_TOP = 0, HWND_BOTTOM = 1;
