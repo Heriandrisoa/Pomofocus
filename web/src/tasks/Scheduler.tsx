@@ -204,7 +204,7 @@ export function Scheduler({ due, durationMinutes, onPick, onClose }: Props) {
   );
 }
 
-function MonthGrid({ month, setMonth, selected, today, busy, onPick }: {
+export function MonthGrid({ month, setMonth, selected, today, busy, onPick }: {
   month: { y: number; m: number };
   setMonth: (m: { y: number; m: number }) => void;
   selected: string | null;

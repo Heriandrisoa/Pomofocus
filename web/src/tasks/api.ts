@@ -62,6 +62,32 @@ export interface Task {
   createdAt: number;
   updatedAt: number;
   pomodoros: { est: number; done: number };
+  reminders: Reminder[];
+}
+
+/** absolute: at a moment; relative: minutes before the task's time; recurring: on a schedule (`at` = next). */
+export interface Reminder {
+  id: number;
+  type: 'absolute' | 'relative' | 'recurring';
+  /** "YYYY-MM-DDTHH:MM", local time. */
+  at: string | null;
+  minutesBefore: number | null;
+  string: string | null;
+}
+
+/** How a reminder is sent to the server. */
+export type ReminderInput =
+  | { type: 'absolute'; date: string; time: string }
+  | { type: 'relative'; minutesBefore: number }
+  | { type: 'recurring'; string: string };
+
+/** A reminder going off (server event). */
+export interface FiredReminder {
+  reminderId: number;
+  taskId: number;
+  content: string;
+  due: Due | null;
+  at: number;
 }
 
 export interface State {
@@ -86,6 +112,7 @@ export interface TaskInput {
   deadline?: string | null;
   durationMinutes?: number | null;
   labels?: string[];
+  reminders?: ReminderInput[];
   collapsed?: boolean;
   pomodorosEst?: number;
   after?: number;
@@ -143,6 +170,7 @@ export const api = {
   deleteTask: (id: number) => request<void>('DELETE', `/api/t/tasks/${id}`),
   closeTask: (id: number, forever = false) => request<Task>('POST', `/api/t/tasks/${id}/close`, { forever }),
   reopenTask: (id: number) => request<Task>('POST', `/api/t/tasks/${id}/reopen`),
+  snoozeTask: (id: number, minutes = 10) => request<Task>('POST', `/api/t/tasks/${id}/snooze`, { minutes }),
   reorderTasks: (ids: number[], field: 'position' | 'dayOrder') =>
     request<{ ok: true }>('POST', '/api/t/tasks/reorder', { ids, field }),
 };

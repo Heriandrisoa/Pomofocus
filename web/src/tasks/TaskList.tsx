@@ -18,7 +18,7 @@ import { LabelPicker, PriorityMenu, PRIORITY_COLOR, ProjectPicker, projectLabel 
 import { dateTone, dueLabel, formatDuration } from './format';
 import {
   IconCalendar, IconChevronDown, IconDeadline, IconDrag, IconEdit, IconFlag, IconHash, IconInbox, IconLabel, IconMore,
-  IconPlusCircle, IconPlus, IconRepeat, IconSubtasks, IconTrash, IconArrowRight, IconCheck,
+  IconPlusCircle, IconPlus, IconRepeat, IconSubtasks, IconTrash, IconArrowRight, IconCheck, IconAlarm,
 } from './icons';
 import { renderInline } from './markdown';
 
@@ -457,7 +457,8 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
   const showWhere = showProject && project;
   // Under a day's heading (Today, a day of Upcoming), the date itself is redundant: only a time or a repeat shows.
   const sameDay = !!t.due && item.group.date === t.due.date && !t.due.time && !t.due.isRecurring;
-  const hasMeta = (t.due && !sameDay) || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0 || showWhere;
+  const reminders = t.reminders?.length ?? 0;
+  const hasMeta = (t.due && !sameDay) || reminders > 0 || t.deadline || t.durationMinutes || item.childCount || t.labels.length || t.pomodoros.est > 0 || t.pomodoros.done > 0 || showWhere;
   return (
     <>
       <Checkbox task={t} />
@@ -470,7 +471,11 @@ function RowBody({ item, showProject }: { item: Extract<Item, { kind: 'task' }>;
               <span className={`meta date tone-${dateTone(t.due, today)}`}>
                 <IconCalendar size={13} /> {dueLabel(t.due, today)}
                 {t.due.isRecurring && <IconRepeat size={13} />}
+                {reminders > 0 && <IconAlarm size={13} aria-label={`${reminders} reminder${reminders > 1 ? 's' : ''}`} />}
               </span>
+            )}
+            {reminders > 0 && (!t.due || sameDay) && (
+              <span className="meta reminder" title={`${reminders} reminder${reminders > 1 ? 's' : ''}`}><IconAlarm size={13} /></span>
             )}
             {t.deadline && (
               <span className={`meta deadline tone-${dateTone({ date: t.deadline, time: null }, today)}`}>
