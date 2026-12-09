@@ -296,11 +296,63 @@ public sealed class FocusBarWidget : WidgetWindow
     }
 }
 
+/// <summary>
+/// Tiny always-visible capsule: stage dot and remaining time. Stays above every window
+/// (except fullscreen apps); click to start/pause, double-click to open Pomofocus.
+/// </summary>
+public sealed class PillWidget : WidgetWindow
+{
+    public override string Id => "pill";
+    public override string DisplayName => "Mini pill";
+    protected override bool AlwaysOnTop => true;
+    protected override bool CanPinOnTop => false;
+
+    private readonly Ellipse _dot = new() { Width = 8, Height = 8, StrokeThickness = 1.5, Stroke = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _time = Label("", 13, FontWeights.Bold);
+    private bool _dragged;
+    private Point _start;
+
+    public PillWidget()
+    {
+        Card.Margin = new Thickness(6);
+        Card.CornerRadius = new CornerRadius(999);
+        Card.Padding = new Thickness(10, 3, 12, 4);
+        Card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Direction = 270, Opacity = 0.3 };
+        _time.Margin = new Thickness(7, 0, 0, 0);
+        _time.VerticalAlignment = VerticalAlignment.Center;
+        Card.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _dot, _time } };
+        Card.MouseLeftButtonUp += (_, e) => { if (e.ClickCount == 1 && !_dragged) _ = S.Toggle(); };
+        PreviewMouseLeftButtonDown += (_, _) => { _dragged = false; _start = new Point(Left, Top); };
+        LocationChanged += (_, _) => { if (Math.Abs(Left - _start.X) + Math.Abs(Top - _start.Y) > 3) _dragged = true; };
+        MouseDoubleClick += (_, _) => App.ShowMain();
+        ToolTip = "Click: start / pause · double-click: open · drag to move";
+        Native.ForegroundChanged += OnForeground;
+        Closed += (_, _) => Native.ForegroundChanged -= OnForeground;
+    }
+
+    // A video or a game in fullscreen should not carry a timer over it.
+    private void OnForeground() => Dispatcher.BeginInvoke(() => Visibility = Native.FullscreenApp ? Visibility.Hidden : Visibility.Visible);
+
+    protected override void PlaceDefault()
+    {
+        var wa = SystemParameters.WorkArea;
+        Left = wa.Right - ActualWidth - 10;
+        Top = wa.Bottom - ActualHeight - 10;
+    }
+
+    protected override void Render()
+    {
+        Card.Background = GlassBrush(235);
+        _time.Text = S.RemainingText;
+        _dot.Fill = S.Running ? Brushes.White : Brushes.Transparent;
+    }
+}
+
 /// <summary>Creates, shows and remembers the widgets.</summary>
 public sealed class WidgetManager
 {
     public static WidgetManager I { get; } = new();
-    public static readonly string[] Ids = ["timer", "ring", "tasks", "stats", "bar"];
+    public static readonly string[] Ids = ["pill", "timer", "ring", "tasks", "stats", "bar"];
     private readonly Dictionary<string, WidgetWindow> _open = [];
 
     private static WidgetWindow Create(string id) => id switch
@@ -309,6 +361,7 @@ public sealed class WidgetManager
         "tasks" => new TasksWidget(),
         "stats" => new StatsWidget(),
         "bar" => new FocusBarWidget(),
+        "pill" => new PillWidget(),
         _ => new TimerWidget(),
     };
 
@@ -318,6 +371,7 @@ public sealed class WidgetManager
         "tasks" => "Tasks",
         "stats" => "Today's stats",
         "bar" => "Focus bar (top of screen)",
+        "pill" => "Mini pill (always visible)",
         _ => "Mini timer",
     };
 
@@ -351,6 +405,8 @@ public sealed class WidgetManager
 
     public void RestoreVisible()
     {
+        // The pill is new: show it once, the user can close it like any other widget.
+        if (!AppState.I.Prefs.Widgets.ContainsKey("pill")) Show("pill");
         foreach (var id in Ids)
             if (AppState.I.Prefs.Widget(id).Visible) Show(id);
     }
