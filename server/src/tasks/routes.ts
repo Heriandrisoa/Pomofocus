@@ -16,6 +16,7 @@ export function registerTasksRoutes(app: FastifyInstance, t: TasksStore, changed
     labels: t.labels.list(),
     tasks: t.tasks.list(),
     today: t.today(),
+    doneToday: t.doneToday(),
   }));
 
   // ---------- projects ----------
@@ -110,6 +111,11 @@ export function registerTasksRoutes(app: FastifyInstance, t: TasksStore, changed
     const task = t.tasks.reopen(num(req.params.id));
     changed('tasks', 'completed');
     return task;
+  });
+  app.post<{ Body: Body }>('/api/t/quickadd', async (req, reply) => {
+    const r = t.tasks.quickAdd(req.body ?? {});
+    if (r.task) changed('tasks', 'labels', 'projects', 'sections');
+    return reply.code(r.task ? 201 : 200).send(r);
   });
   app.post<Id & { Body: Body }>('/api/t/tasks/:id/snooze', async (req) => {
     const task = t.tasks.snooze(num(req.params.id), req.body?.minutes ?? 10);
