@@ -252,3 +252,23 @@ test('reopening an open recurring task undoes its last completion', async () => 
   assert.deepEqual([back.due.date, back.due.isRecurring, back.due.string], ['2026-12-09', true, 'every mon, wed, fri']);
   await app.close();
 });
+
+test('quick add from plain text, with a dry run', async () => {
+  const { app, ok, state } = await setup();
+  const dry = await ok('POST', '/api/t/quickadd', { text: 'Pay rent tomorrow 9am #Home p1 @money !30m', dryRun: true });
+  assert.equal(dry.task, null);
+  assert.deepEqual([dry.preview.content, dry.preview.due.date, dry.preview.due.time, dry.preview.priority, dry.preview.project, dry.preview.reminders],
+    ['Pay rent', '2026-12-10', '09:00', 4, 'Home', 1]);
+  assert.equal((await state()).projects.length, 1); // nothing created
+  const { task } = await ok('POST', '/api/t/quickadd', { text: 'Pay rent tomorrow 9am #Home p1 @money !30m' });
+  assert.deepEqual([task.content, task.priority, task.labels, task.reminders.length], ['Pay rent', 4, ['money'], 1]);
+  const s = await state();
+  assert.equal(s.projects.find((p: any) => p.id === task.projectId).name, 'Home');
+  const rec = await ok('POST', '/api/t/quickadd', { text: 'Gym every mon' });
+  assert.equal(rec.task.due.isRecurring, true);
+  const def = await ok('POST', '/api/t/quickadd', { text: 'Call mum', dueDate: '2026-12-09' });
+  assert.equal(def.task.due.date, '2026-12-09');
+  await ok('POST', `/api/t/tasks/${def.task.id}/close`);
+  assert.equal((await state()).doneToday, 1);
+  await app.close();
+});

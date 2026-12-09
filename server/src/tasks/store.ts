@@ -6,6 +6,7 @@ import { ValidationError } from '../settings.ts';
 import { NotFoundError } from '../store.ts';
 import { parseDate, formatDays, todayDays, type DateContext } from '../../../shared/dates.ts';
 import { nextDue, parseRecurrence, type Recurrence } from '../../../shared/recurrence.ts';
+import { parseQuickAdd } from '../../../shared/quickadd.ts';
 
 export const LIMITS = { projectDepth: 3, taskDepth: 5, sectionsPerProject: 20 };
 
@@ -843,6 +844,59 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
       });
     },
 
+    /**
+     * Quick Add from plain text, read on the server ("Pay rent tomorrow 9am #Home p1 !30m"),
+     * for clients without the shared parser (the Windows app). `dryRun` only reads it.
+     */
+    quickAdd(input: Row): { task: TTask | null; preview: Row } {
+      const raw = text(input.text, 'text', { required: true, max: 1000 });
+      const projectsList = projects.list().filter((p) => !p.archived);
+      const parsed = parseQuickAdd(raw, {
+        ...dateCtx(),
+        projects: projectsList.map((p) => (p.isInbox ? 'Inbox' : p.name)),
+        sections: sections.list().filter((x) => !x.archived).map((x) => x.name),
+        labels: labels.list().map((l) => l.name),
+      });
+      const project = parsed.project
+        ? projectsList.find((p) => (p.isInbox ? 'inbox' : p.name.toLowerCase()) === parsed.project!.toLowerCase())
+        : undefined;
+      const due = parsed.due && parsed.due !== 'none' ? parsed.due : null;
+      const preview = {
+        content: parsed.content,
+        due: due ? { date: due.date, time: due.time, string: parsed.dueString ?? due.date, isRecurring: !!parsed.recurrence } : null,
+        priority: parsed.priority,
+        project: parsed.project ? project?.name ?? parsed.project : null,
+        projectColor: project?.color ?? null,
+        section: parsed.section,
+        labels: parsed.labels,
+        reminders: parsed.reminders.length,
+        deadline: parsed.deadline,
+        durationMinutes: parsed.durationMinutes,
+        tokens: parsed.tokens.map((t) => ({ kind: t.kind, start: t.start, end: t.end })),
+      };
+      if (input.dryRun === true || !parsed.content) return { task: null, preview };
+
+      return tx(db, () => {
+        const projectId = parsed.project
+          ? project?.id ?? projects.create({ name: parsed.project }).id
+          : input.projectId === undefined || input.projectId === null ? inboxId() : id(input.projectId, 'projectId');
+        let sectionId: number | null = null;
+        if (parsed.section) {
+          const found = sections.list().find((x) => x.projectId === projectId && x.name.toLowerCase() === parsed.section!.toLowerCase());
+          sectionId = found?.id ?? sections.create({ projectId, name: parsed.section }).id;
+        }
+        const body: Row = {
+          content: parsed.content, projectId, sectionId, priority: parsed.priority, labels: parsed.labels,
+          deadline: parsed.deadline, durationMinutes: parsed.durationMinutes,
+          reminders: parsed.reminders.map((r) => (r.type === 'recurring' ? { type: 'recurring', string: r.string } : r)),
+        };
+        if (parsed.recurrence && parsed.dueString) body.dueString = parsed.dueString;
+        else if (due) { body.dueDate = due.date; body.dueTime = due.time; }
+        else if (!parsed.due && input.dueDate) body.dueDate = input.dueDate; // the caller's default ("today" from a widget)
+        return { task: tasks.create(body), preview };
+      });
+    },
+
     /** "Remind me again in N minutes": a one-off reminder from now. */
     snooze(tid: number, minutes: unknown = 10): TTask {
       taskRow(tid);
@@ -912,6 +966,12 @@ export function createTasksStore(db: DB, opts: TasksStoreOptions) {
     tasks,
     fireReminders,
     inboxId,
+    /** Tasks completed since midnight (widgets' "3 of 7 done"). */
+    doneToday: () => {
+      const d = new Date(now());
+      const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      return (one('SELECT COUNT(*) n FROM completions WHERE completed_at >= ?', midnight) as Row).n as number;
+    },
     today: () => formatDays(todayDays(new Date(now()))),
   };
 }

@@ -316,6 +316,8 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 }
 .task-row.kb-focus .row-actions { background: linear-gradient(to right, transparent, var(--hover) 14px); }
 .task-row:hover .row-actions, .task-row.menu-open .row-actions, .task-row.kb-focus .row-actions { opacity: 1; pointer-events: auto; }
+/* Touch screens have no hover: the actions stay in reach. */
+@media (hover: none) { .row-actions { opacity: .75; pointer-events: auto; } }
 
 .add-task-btn {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 12px; color: var(--text-muted); text-align: left; border-radius: 6px;
@@ -600,7 +602,9 @@ mark.tok { color: inherit; border-radius: 4px; padding: 0; box-decoration-break:
 .inline-text { flex: 1; margin-left: 28px; }
 .tv-title-editor { flex: 1; min-width: 0; }
 .tv-title-editor .editor { margin: 0; }
-.editor.title .editor-fields { padding: 8px 12px; }
+.editor.title, .editor.title:focus-within { border: 0; box-shadow: none; background: transparent; }
+/* Only the name is boxed; Cancel / Save sit under the box, not on its border. */
+.editor.title .editor-fields { padding: 8px 12px; border: 1px solid var(--text-muted); border-radius: 10px; background: var(--editor-bg, transparent); }
 .editor.title .name-mirror, .editor.title .name-input { font-size: 20px; line-height: 30px; font-weight: 600; }
 .title-actions { margin: 8px 0 0; padding: 0; }
 .tv-title-row .inline-text { margin-left: 0; }

@@ -80,7 +80,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
   const [caret, setCaret] = useState(0);
   const [menu, setMenu] = useState<null | 'more' | 'date' | 'deadline' | 'priority' | 'labels' | 'project' | 'reminders'>(null);
   // Only the name at first: the description waits behind "+" (or ↓), unless the task already has one.
-  const [showDesc, setShowDesc] = useState(!!task?.description);
+  const [showDesc, setShowDesc] = useState(!!task?.description && variant !== 'title');
   const descRef = useRef<HTMLTextAreaElement>(null);
   const openDesc = () => { setShowDesc(true); setMenu(null); requestAnimationFrame(() => descRef.current?.focus()); };
   const [acIndex, setAcIndex] = useState(0);
@@ -372,7 +372,7 @@ export function Editor({ task, defaults = {}, onDone, onCancel, variant = 'inlin
             </div>
           )}
         </div>
-        {showDesc && <textarea
+        {showDesc && variant !== 'title' && <textarea
           ref={descRef}
           className="desc-input"
           rows={1}
