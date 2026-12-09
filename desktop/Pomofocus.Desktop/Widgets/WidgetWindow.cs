@@ -1,8 +1,6 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -11,8 +9,9 @@ using System.Windows.Threading;
 namespace Pomofocus.Desktop.Widgets;
 
 /// <summary>
-/// Base of every floating widget: borderless translucent card, always on top,
-/// draggable with edge snapping, remembered position, right-click menu.
+/// Base of every floating widget: borderless translucent card that lives on the desktop
+/// (under the windows) unless pinned on top, draggable with edge snapping, remembered
+/// position, right-click menu.
 /// </summary>
 public abstract class WidgetWindow : Window
 {
@@ -27,6 +26,9 @@ public abstract class WidgetWindow : Window
     /// <summary>Widgets that never take the mouse (e.g. the focus bar) override this.</summary>
     protected virtual bool ClickThrough => false;
     protected virtual bool Snaps => true;
+    /// <summary>Always-visible widgets (the pill) override this; the others follow their prefs.</summary>
+    protected virtual bool AlwaysOnTop => P.OnTop;
+    protected virtual bool CanPinOnTop => true;
 
     protected WidgetWindow()
     {
@@ -58,6 +60,11 @@ public abstract class WidgetWindow : Window
         _saveLater.Tick += (_, _) => { _saveLater.Stop(); if (Snaps) Snap(); SavePosition(); };
         ContextMenu = BuildMenu();
         ContextMenuOpening += (_, _) => ContextMenu = BuildMenu();
+        SourceInitialized += (_, _) =>
+        {
+            Native.AddExStyle(this, Native.WS_EX_TOOLWINDOW); // out of Alt+Tab
+            Native.TrackOwn(this);
+        };
         Loaded += (_, _) => OnFirstShow();
         S.Updated += OnUpdated;
         Closed += (_, _) => S.Updated -= OnUpdated;
@@ -84,14 +91,21 @@ public abstract class WidgetWindow : Window
 
     private void OnFirstShow()
     {
-        Topmost = P.Topmost;
+        ApplyLayer();
         Opacity = 0;
         BeginAnimation(OpacityProperty, new DoubleAnimation(P.Opacity, TimeSpan.FromMilliseconds(250)));
         if (double.IsNaN(P.Left) || double.IsNaN(P.Top)) PlaceDefault();
         else { Left = P.Left; Top = P.Top; }
         EnsureOnScreen();
-        if (ClickThrough) MakeClickThrough();
+        if (ClickThrough) Native.AddExStyle(this, Native.WS_EX_TRANSPARENT | Native.WS_EX_NOACTIVATE);
         Render();
+    }
+
+    /// <summary>On the desktop (under the windows) or above everything.</summary>
+    protected void ApplyLayer()
+    {
+        if (AlwaysOnTop) { Native.Unpin(this); Topmost = true; }
+        else Native.PinToDesktop(this);
     }
 
     /// <summary>Default position: stacked under the other widgets along the right edge of the work area.</summary>
@@ -101,7 +115,7 @@ public abstract class WidgetWindow : Window
         double top = wa.Top + 24;
         foreach (var w in Application.Current.Windows.OfType<WidgetWindow>())
         {
-            if (w == this || !w.IsVisible || w is FocusBarWidget || double.IsNaN(w.Top)) continue;
+            if (w == this || !w.IsVisible || w is FocusBarWidget or PillWidget || double.IsNaN(w.Top)) continue;
             top = Math.Max(top, w.Top + w.ActualHeight - 14); // the shadow margins overlap
         }
         Left = wa.Right - ActualWidth + 6;
@@ -158,22 +172,12 @@ public abstract class WidgetWindow : Window
         if (!ClickThrough)
         {
             Item("Lock position", () => { P.Locked = !P.Locked; S.Prefs.Save(); }, P.Locked);
-            Item("Always on top", () => { P.Topmost = !P.Topmost; Topmost = P.Topmost; S.Prefs.Save(); }, P.Topmost);
         }
+        if (CanPinOnTop)
+            Item("Keep above windows", () => { P.OnTop = !P.OnTop; S.Prefs.Save(); ApplyLayer(); }, P.OnTop);
         m.Items.Add(new Separator());
         Item($"Close {DisplayName}", () => WidgetManager.I.Hide(Id));
         return m;
-    }
-
-    // ---------- click-through (WS_EX_TRANSPARENT) ----------
-    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
-    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-
-    private void MakeClickThrough()
-    {
-        const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
-        var h = new WindowInteropHelper(this).Handle;
-        SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
     }
 
     // ---------- small building blocks ----------

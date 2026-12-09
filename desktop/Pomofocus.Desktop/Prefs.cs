@@ -11,7 +11,8 @@ public sealed class WidgetPrefs
     public double Top { get; set; } = double.NaN;
     public double Opacity { get; set; } = 1.0;
     public bool Locked { get; set; }
-    public bool Topmost { get; set; } = true;
+    /// <summary>Above all windows; otherwise the widget lives on the desktop, under the windows.</summary>
+    public bool OnTop { get; set; }
 }
 
 /// <summary>Desktop-only preferences, saved in %APPDATA%\Pomofocus\desktop.json.</summary>
