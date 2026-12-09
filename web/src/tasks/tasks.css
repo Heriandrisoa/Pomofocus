@@ -233,7 +233,7 @@ kbd {
 
 .row-wrap { overflow: visible; }
 .task-row {
-  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 11px 0 7px; border-bottom: 1px solid var(--line);
+  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 13px 0 12px; border-bottom: 1px solid var(--line);
   cursor: pointer; background: var(--bg);
 }
 /* Keyboard focus only (j / k): hovering just reveals the actions. */
@@ -256,7 +256,7 @@ kbd {
   border: 2px solid var(--accent); background: var(--bg); box-sizing: border-box;
 }
 .drag-handle {
-  position: absolute !important; left: -30px; top: 9px; color: var(--text-muted); opacity: 0; cursor: move; width: 24px; height: 26px;
+  position: absolute !important; left: -30px; top: 11px; color: var(--text-muted); opacity: 0; cursor: move; width: 24px; height: 26px;
   display: grid; place-items: center; border-radius: 5px; touch-action: none; transition: opacity .12s, background .12s;
 }
 .task-row.has-children .drag-handle { left: -54px; }
@@ -265,7 +265,7 @@ kbd {
 .drag-handle:active { cursor: move; }
 /* While a task is moved: the four-arrow move cursor everywhere. */
 body.is-moving, body.is-moving * { cursor: move !important; }
-.subtask-toggle { position: absolute !important; left: -28px; top: 10px; opacity: 0; transition: opacity .12s, background .12s; }
+.subtask-toggle { position: absolute !important; left: -28px; top: 12px; opacity: 0; transition: opacity .12s, background .12s; }
 .task-row:hover .subtask-toggle, .task-row.is-collapsed .subtask-toggle, .subtask-toggle:focus-visible { opacity: 1; }
 .subtask-toggle svg { transition: transform .2s cubic-bezier(.3, .7, .4, 1); }
 .subtask-toggle.closed svg { transform: rotate(-90deg); }
@@ -274,8 +274,8 @@ body.is-moving, body.is-moving * { cursor: move !important; }
   cursor: move; transform: scale(1.01);
 }
 .drag-ghost .checkbox { margin-top: 10px; }
-.drag-ghost .row-main { padding: 11px 0 7px; }
-.drag-ghost .checkbox { margin-top: 13px; }
+.drag-ghost .row-main { padding: 13px 0 12px; }
+.drag-ghost .checkbox { margin-top: 15px; }
 
 .checkbox {
   flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--prio); position: relative;
@@ -300,7 +300,7 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 .row-content.is-checked { color: var(--text-muted); text-decoration: line-through; }
 .row-content code, .tv-title code, .tv-desc code { font-size: 12.5px; background: var(--hover); padding: 1px 4px; border-radius: 4px; }
 .row-desc { color: var(--text-muted); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-.row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--text-muted); }
+.row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 3px; font-size: 12px; line-height: 18px; color: var(--text-muted); }
 .meta { display: inline-flex; align-items: center; gap: 3px; }
 .tone-overdue { color: var(--overdue); }
 .tone-today { color: var(--today); }
@@ -310,14 +310,14 @@ body.is-moving, body.is-moving * { cursor: move !important; }
 .tone-later { color: var(--text-muted); }
 .row-project { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; white-space: nowrap; color: var(--text-meta); }
 .row-actions {
-  position: absolute !important; right: 0; top: 4px; display: flex; gap: 2px; padding-left: 16px; opacity: 0; pointer-events: none;
+  position: absolute !important; right: 0; top: 8px; display: flex; gap: 2px; padding-left: 16px; opacity: 0; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--bg) 14px); transition: opacity .1s;
 }
 .task-row.kb-focus .row-actions { background: linear-gradient(to right, transparent, var(--hover) 14px); }
 .task-row:hover .row-actions, .task-row.menu-open .row-actions, .task-row.kb-focus .row-actions { opacity: 1; pointer-events: auto; }
 
 .add-task-btn {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 0; color: var(--text-muted); text-align: left; border-radius: 6px;
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 0; color: var(--text-muted); text-align: left; border-radius: 6px;
 }
 .add-task-btn .plus { color: var(--accent); display: grid; }
 .add-task-btn .plus-filled { display: none; color: var(--accent); }
