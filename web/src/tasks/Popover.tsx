@@ -13,9 +13,14 @@ interface Props {
   className?: string;
 }
 
+/** Open popovers, innermost last: only the top one answers Escape and outside clicks. */
+const stack: object[] = [];
+
 export function Popover({ anchor, onClose, children, width, placement = 'below', className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useLayoutEffect(() => {
     if (!anchor || !ref.current) return;
@@ -29,23 +34,30 @@ export function Popover({ anchor, onClose, children, width, placement = 'below',
   }, [anchor, placement]);
 
   useEffect(() => {
+    const me = {};
+    stack.push(me);
+    const top = () => stack[stack.length - 1] === me;
     const down = (e: MouseEvent) => {
-      if (ref.current?.contains(e.target as Node) || anchor?.contains(e.target as Node)) return;
-      onClose();
+      if (!top()) return;
+      const t = e.target as Element;
+      if (ref.current?.contains(t) || anchor?.contains(t)) return;
+      onCloseRef.current();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && top()) {
         e.stopPropagation();
-        onClose();
+        e.stopImmediatePropagation();
+        onCloseRef.current();
       }
     };
     document.addEventListener('mousedown', down, true);
     document.addEventListener('keydown', key, true);
     return () => {
+      stack.splice(stack.indexOf(me), 1);
       document.removeEventListener('mousedown', down, true);
       document.removeEventListener('keydown', key, true);
     };
-  }, [anchor, onClose]);
+  }, [anchor]);
 
   return createPortal(
     <motion.div

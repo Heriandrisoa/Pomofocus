@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTasks } from './store';
+import { CheckMark, useAutoFocus, useListNav } from './controls';
 import { IconCheck, IconFlag, IconHash, IconInbox, IconLabel, IconPlus } from './icons';
 import type { Project } from './api';
 
@@ -20,13 +21,20 @@ export const COLORS: { name: string; hex: string }[] = [
 ];
 
 export function PriorityMenu({ value, onPick }: { value: number; onPick: (p: number) => void }) {
+  const order = [4, 3, 2, 1];
+  const nav = useListNav(4, (i) => onPick(order[i]), order.indexOf(value));
+  const focus = useAutoFocus<HTMLDivElement>();
   return (
-    <div className="menu">
-      {[4, 3, 2, 1].map((p) => (
-        <button key={p} type="button" className={`menu-item ${p === value ? 'active' : ''}`} onClick={() => onPick(p)}>
+    <div className="menu" role="listbox" tabIndex={-1} ref={focus}
+      onKeyDown={(e) => {
+        if (/^[1-4]$/.test(e.key)) { e.preventDefault(); onPick(5 - Number(e.key)); return; }
+        nav.onKeyDown(e);
+      }}>
+      {order.map((p, i) => (
+        <button key={p} type="button" tabIndex={-1} className={`menu-item ${i === nav.active ? 'active' : ''}`} onClick={() => onPick(p)} {...nav.item(i)}>
           <span className="menu-icon" style={{ color: PRIORITY_COLOR[p] }}><IconFlag size={18} filled={p !== 1} /></span>
           <span className="menu-label">{PRIORITY_NAME[p]}</span>
-          {p === value && <span className="menu-hint"><IconCheck size={16} /></span>}
+          {p === value ? <span className="menu-hint check"><IconCheck size={16} /></span> : <span className="menu-hint"><kbd>{5 - p}</kbd></span>}
         </button>
       ))}
     </div>
@@ -40,34 +48,36 @@ export function LabelPicker({ value, onChange }: { value: string[]; onChange: (l
   const exact = labels.some((l) => l.name.toLowerCase() === q.trim().toLowerCase());
   const has = (n: string) => value.some((v) => v.toLowerCase() === n.toLowerCase());
   const toggle = (n: string) => onChange(has(n) ? value.filter((v) => v.toLowerCase() !== n.toLowerCase()) : [...value, n]);
+  const canCreate = !!q.trim() && !exact && !/[@%#]/.test(q);
+  const count = shown.length + (canCreate ? 1 : 0);
+  const nav = useListNav(count, (i) => {
+    if (i < shown.length) toggle(shown[i].name);
+    else toggle(q.trim());
+    setQ('');
+  });
   return (
     <div className="menu label-picker">
-      <input autoFocus className="menu-search" placeholder="Type a label" value={q} onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && q.trim()) {
-            e.preventDefault();
-            // An exact name, else the only match, else a new label.
-            const name = q.trim();
-            const found = labels.find((l) => l.name.toLowerCase() === name.toLowerCase()) ?? (shown.length === 1 ? shown[0] : undefined);
-            toggle(found ? found.name : name);
-            setQ('');
-          }
-        }}
-      />
-      {shown.map((l) => (
-        <label key={l.id} className="menu-item check-row">
-          <span className="menu-icon" style={{ color: l.color }}><IconLabel size={18} /></span>
-          <span className="menu-label">{l.name}</span>
-          <input type="checkbox" checked={has(l.name)} onChange={() => toggle(l.name)} />
-        </label>
-      ))}
-      {q.trim() && !exact && !/[@%#]/.test(q) && (
-        <button type="button" className="menu-item" onClick={() => { toggle(q.trim()); setQ(''); }}>
-          <span className="menu-icon"><IconPlus size={18} /></span>
-          <span className="menu-label">Create “{q.trim()}”</span>
-        </button>
-      )}
-      {!labels.length && !q && <p className="muted small pad">Your labels will appear here.</p>}
+      <input autoFocus className="menu-search" placeholder="Type a label" value={q} onChange={(e) => { setQ(e.target.value); nav.setActive(0); }}
+        onKeyDown={nav.onKeyDown} />
+      <div className="menu-scroll" ref={nav.ref}>
+        {shown.map((l, i) => (
+          <button key={l.id} type="button" tabIndex={-1} role="menuitemcheckbox" aria-checked={has(l.name)}
+            className={`menu-item check-row ${i === nav.active ? 'active' : ''}`} onClick={() => toggle(l.name)} {...nav.item(i)}>
+            <span className="menu-icon" style={{ color: l.color }}><IconLabel size={18} /></span>
+            <span className="menu-label">{l.name}</span>
+            <CheckMark checked={has(l.name)} />
+          </button>
+        ))}
+        {canCreate && (
+          <button type="button" tabIndex={-1} className={`menu-item ${nav.active === shown.length ? 'active' : ''}`}
+            onClick={() => { toggle(q.trim()); setQ(''); }} {...nav.item(shown.length)}>
+            <span className="menu-icon"><IconPlus size={18} /></span>
+            <span className="menu-label">Create label “{q.trim()}”</span>
+          </button>
+        )}
+        {!labels.length && !q && <p className="menu-empty">Type a name to create your first label.</p>}
+        {labels.length > 0 && q && !count && <p className="menu-empty">No label matches.</p>}
+      </div>
     </div>
   );
 }
@@ -112,20 +122,22 @@ export function ProjectPicker({ projectId, sectionId, onPick }: {
     rows.push({ key: `p${project.id}`, depth, icon: <IconHash size={18} style={{ color: project.color }} />, label: project.name, pid: project.id, sid: null });
     for (const s of matchingSecs) rows.push({ key: `s${s.id}`, depth: depth + 1, icon: <SectionGlyph />, label: s.name, pid: project.id, sid: s.id });
   }
+  const current = rows.findIndex((r) => r.pid === projectId && r.sid === sectionId);
+  const nav = useListNav(rows.length, (i) => onPick(rows[i].pid, rows[i].sid), q ? 0 : current);
   return (
     <div className="menu project-picker">
-      <input autoFocus className="menu-search" placeholder="Type a project name" value={q} onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && rows[0]) onPick(rows[0].pid, rows[0].sid); }} />
-      <div className="menu-scroll">
-        {rows.map((r) => (
-          <button key={r.key} type="button" className={`menu-item ${r.pid === projectId && r.sid === sectionId ? 'active' : ''}`}
-            style={{ paddingLeft: 10 + r.depth * 18 }} onClick={() => onPick(r.pid, r.sid)}>
+      <input autoFocus className="menu-search" placeholder="Type a project name" value={q} onChange={(e) => { setQ(e.target.value); nav.setActive(0); }}
+        onKeyDown={nav.onKeyDown} />
+      <div className="menu-scroll" ref={nav.ref}>
+        {rows.map((r, i) => (
+          <button key={r.key} type="button" tabIndex={-1} className={`menu-item ${i === nav.active ? 'active' : ''}`}
+            style={{ paddingLeft: 10 + r.depth * 18 }} onClick={() => onPick(r.pid, r.sid)} {...nav.item(i)}>
             <span className="menu-icon">{r.icon}</span>
             <span className="menu-label">{r.label}</span>
-            {r.pid === projectId && r.sid === sectionId && <span className="menu-hint"><IconCheck size={16} /></span>}
+            {r.pid === projectId && r.sid === sectionId && <span className="menu-hint check"><IconCheck size={16} /></span>}
           </button>
         ))}
-        {!rows.length && <p className="muted small pad">Project not found</p>}
+        {!rows.length && <p className="menu-empty">No project matches “{q.trim()}”.</p>}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useTasks, type Route } from './store';
 import { useProjectTree, COLORS } from './pickers';
 import { Popover } from './Popover';
+import { Select, Switch } from './controls';
 import { ProjectMenu } from './views';
 import { IconChevronDown, IconHash, IconInbox, IconLabel, IconMore, IconPlus, IconPlusCircle, IconSidebar, IconToday, IconUpcoming } from './icons';
 import type { Project } from './api';
@@ -192,25 +193,29 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop" onMouseDown={onClose}>
       <motion.div className="dialog" onMouseDown={(e) => e.stopPropagation()}
         initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.15 }}
-        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter') void submit(); }}>
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
         <h2>Add project</h2>
-        <label className="field">Name
-          <input autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <label className="field">
+          <span className="field-head">Name <span className="field-count">{name.length}/120</span></span>
+          <input className="text-input" autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(); } }} />
         </label>
-        <label className="field">Color
-          <select value={color} onChange={(e) => setColor(e.target.value)} style={{ color }}>
-            {COLORS.map((c) => <option key={c.hex} value={c.hex} style={{ color: c.hex }}>● {c.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Parent project
-          <select value={parentId ?? ''} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">No parent</option>
-            {tree.filter(({ depth }) => depth < 2).map(({ project, depth }) => (
-              <option key={project.id} value={project.id}>{'  '.repeat(depth)}{project.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="check"><input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} /> Add to favorites</label>
+        <div className="field">
+          <span className="field-head">Color</span>
+          <Select value={color} onChange={setColor} ariaLabel="Color"
+            options={COLORS.map((c) => ({ value: c.hex, label: c.name, icon: <span className="swatch" style={{ background: c.hex }} /> }))} />
+        </div>
+        <div className="field">
+          <span className="field-head">Parent project</span>
+          <Select value={parentId} onChange={setParentId} ariaLabel="Parent project"
+            options={[
+              { value: null as number | null, label: 'No parent', icon: <IconHash size={16} style={{ opacity: 0.5 }} /> },
+              ...tree.filter(({ depth }) => depth < 2).map(({ project, depth }) => ({
+                value: project.id as number | null, label: project.name, depth, icon: <IconHash size={16} style={{ color: project.color }} />,
+              })),
+            ]} />
+        </div>
+        <Switch checked={favorite} onChange={setFavorite}>Add to favorites</Switch>
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn primary" disabled={!name.trim()} onClick={() => void submit()}>Add</button>
