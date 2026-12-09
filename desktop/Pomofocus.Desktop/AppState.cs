@@ -137,6 +137,7 @@ public sealed class AppState : Observable
         _ = Api.RecordAccess(Format.Day(DateTime.Now)).ContinueWith(_ => { });
         _listen = new CancellationTokenSource();
         _ = ListenLoop(_listen.Token);
+        _ = Pomofocus.Desktop.Tasks.TasksHub.I.Load();
         return true;
     }
 
@@ -181,8 +182,9 @@ public sealed class AppState : Observable
                         wasDown = false;
                         Changed();
                     }),
-                    onChange: topics => Ui(() => Refetch(topics)),
-                    ct);
+                    onChange: topics => Ui(() => { Pomofocus.Desktop.Tasks.TasksHub.I.OnTopics(topics); return Refetch(topics); }),
+                    ct,
+                    onEvent: (evt, json) => Ui(() => Pomofocus.Desktop.Tasks.TasksHub.I.OnEvent(evt, json)));
             }
             catch when (!ct.IsCancellationRequested) { }
             if (ct.IsCancellationRequested) break;
