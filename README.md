@@ -1,7 +1,5 @@
 # Pomofocus (clone personnel)
 
-Clone de [pomofocus.io](https://pomofocus.io) pour usage personnel, fonctions premium comprises
-(projets, rapport annuel, export CSV, modèles illimités, masquage de tâches, webhook, import Todoist).
 Un seul utilisateur, sans comptes : toutes les données vivent dans `data/pomofocus.db` (SQLite).
 
 | Dossier    | Contenu                                                                    |
